@@ -1,17 +1,14 @@
 # HomeAPI on Android
 
 The HomeAPI app puts HomeAPI on an Android phone. It works one of two ways, and
-you can switch between them at any time in the app's settings:
+you can switch between them at any time with one tap:
 
 | Mode | What runs where | Use it when |
 |---|---|---|
-| **Connect to a server** (thin client) | HomeAPI runs on another machine — a Raspberry Pi, a desktop, a server. The phone opens it, as a browser would. | You already run HomeAPI at home and want it on your phone. |
-| **Run HomeAPI on this phone** (full stack) | The whole server runs on the phone, with its database in the app's private storage. | You want a HomeAPI with no other machine — or a phone that scripts and displays on your Wi-Fi can read and write. |
+| **Connect to a server** | HomeAPI runs on another machine — a Raspberry Pi, a desktop, a server. The phone opens its web GUI, as a browser would. | You already run HomeAPI at home and want it on your phone, or scripts and displays need its REST API. |
+| **Run on this phone** | HomeAPI is a native app on the phone, with its own database in the app's private storage. No server runs. | You want a HomeAPI with no other machine. |
 
-Either way the app shows HomeAPI's own web GUI, so everything the browser does,
-the app does: entries, categories, search, bulk delete, the dashboard, the
-Minion 3 preview, export and import. This page covers what is different on a
-phone. How it is built is in [`apps/android/README.md`](../apps/android/README.md).
+How the app is built is in [`apps/android/README.md`](../apps/android/README.md).
 
 ## Install the app
 
@@ -24,85 +21,105 @@ https://github.com/chinmay28/homeapi/releases/latest/download/homeapi.apk
 
 Open that address on the phone, download the APK, and open it. Android asks once
 to let your browser install apps; allow it. A newer release installs over the
-old one, keeping your settings and, in full-stack mode, your data.
-
-It needs Android 10 or newer. Full-stack mode needs a 64-bit ARM phone (nearly
-every phone sold since 2017); on any other, the app is a thin client only and
-says so.
+old one, keeping your settings and the phone's data. It needs Android 10 or
+newer, on any processor.
 
 ## The first screen
 
-The app asks where HomeAPI is.
+The app asks where your HomeAPI is.
 
 - **Connect to a server.** Type the server's address — `192.168.1.20`,
   `pi.local`, or `https://home.example.com` — or tap **Find on this network**,
   which lists every HomeAPI server that answers on your Wi-Fi. An address with no
   `http://` or `https://` means `http://` on HomeAPI's own port, 9999.
-  Discovery needs a server from this release or later (older ones don't answer),
-  not started with `--discovery-port 0`, with UDP port 9998 open.
-- **Run HomeAPI on this phone.** The server starts on the phone and the app
-  opens its GUI, empty and ready for entries.
+  Discovery needs a server not started with `--discovery-port 0`, with UDP port
+  9998 open.
+- **Run on this phone.** The app opens its own HomeAPI, empty and ready for
+  entries.
 
 The app's version is in small text under **Continue**. The round badge at the
-bottom is the developer's mark; tap it to see it full screen.
+bottom is the developer's mark; tap it to see it full screen. Later launches go
+straight to the mode you chose.
 
-## Settings
+## Switching between the two
 
-The app's settings are behind **App settings** on HomeAPI's Settings page (shown
-only inside the app), and behind a long press on the app's icon, which works
-whatever the server offers.
+Switching is instant and loses nothing: the phone's entries stay on the phone
+and the server's address stays in the settings, so each mode comes back
+exactly as you left it.
 
-| Setting | Mode | What it does |
-|---|---|---|
-| Run HomeAPI on this phone | both | Full stack when on, thin client when off. If no server address is set yet, the app asks for one as you switch. Each mode keeps its own settings. |
-| Server address, Find servers | thin client | Which server the app opens. |
-| Serve other devices on this network | full stack | Off: only this phone can reach the API. On: the server listens on every interface, so `curl http://<phone's address>:9999/api/entries` works from a laptop, a script or a Minion display on the same Wi-Fi, and other HomeAPI apps can find the phone. HomeAPI has no password and plain HTTP is not encrypted — turn this on only on a network you trust, as with any HomeAPI server. |
-| Keep running when the app is closed | full stack | Off: HomeAPI stops when you leave the app. On: it keeps serving other devices and the widget; a notification says it is running and has a **Stop** button. |
-| Name on the network | full stack | What other HomeAPI apps list this phone as. The phone's own name unless you change it. |
-| Port | full stack | 9999 unless another app on the phone has it. |
-| Server log, Restart, Stop | full stack | What the server has said lately, and control over it. |
+- **On this phone**, the app bar always says *On this phone*; its **⋮** menu has
+  **Use server pi.local:9999** (or **Use a server**, if none is set yet).
+- **On a server**, a slim bar above the server's page names the server and has
+  **Use this phone**.
+- **Long-press the app's icon** for **Switch to server** / **Switch to phone**.
+- **App settings** has the same switch, as **Run on this phone**.
 
-Switching to thin client stops the server on the phone but never deletes its
-database; switching back opens it again.
+If no server address is set yet, switching to the server first asks for one
+(with **Find on this network**); **Back** leaves you on the phone, unchanged.
 
-## Export and import
+## Run on this phone
 
-- **Export** (HomeAPI's Settings page) saves `homeapi-export-<date>.json` to
-  *Downloads/HomeAPI*, with a message when it lands. From there, any file
-  manager or the Files app can share it.
-- **Import** opens Android's file picker, which reaches the phone's storage and
-  any app that offers files (Drive, Dropbox, a USB stick).
+The phone's HomeAPI has the web GUI's screens, names and colours, light or dark:
 
-Moving data between the phone and a server is an export on one and an import on
-the other; the format is the same everywhere.
+- **Dashboard** — featured stats (**Customize stats**: total entries,
+  categories, the largest category, a category's count, or an entry's value),
+  and the categories, each opening its entries.
+- **Entries** — filter by category, search keys and values, fifty to a page;
+  the **+** button opens the new-entry form. With a filter or search set,
+  **Delete all … matching** removes every entry it matches, after saying how
+  many.
+- **Entry detail** — the entry's id, category, key, value (JSON shown formatted
+  and marked **JSON**), and when it was created and updated; **Edit** and
+  **Delete**.
+- **Settings** — appearance (system, light, dark), the switch to a server,
+  **Export Data** and **Import Data**.
 
-## The home-screen widget
+Values behave exactly as on a server: a value is kept byte for byte as you type
+it, JSON objects and arrays are recognised as JSON (and can be reformatted with
+**Format JSON**), and the same key may be used in different categories but only
+once in each.
 
-Long-press the home screen, choose **Widgets**, and drag **HomeAPI** out. It asks
-for a key — `tickers`, say — and then shows that entry's value from whichever
-server the app is set to, exactly as stored. Tap it to read it again; Android
-also refreshes it every half hour, and in full-stack mode it refreshes the
-moment the server on the phone comes up. On launchers that offer it, long-press
-the widget to change its key. A key made only of digits is an entry id to the
-API (`/api/entries/12`); the widget's title shows which entry it found.
+### Moving data between the phone and a server
 
-In full-stack mode the widget can only read while the server runs: turn on
-**Keep running when the app is closed** if you want it current with the app
-closed.
+**Export Data** saves `homeapi-export-<date>.json` wherever you choose — the
+same file a server's Settings → Export makes. **Import Data** reads such a file
+(from the phone's storage, Drive, a USB stick…), merging (skip entries that
+exist) or replacing (overwrite their values). So moving data is an export on one
+side and an import on the other, either way round. As on a server, imported
+entries are dated when they are imported.
 
-## Full stack: what to know
+### Where the data lives
 
-- **Where the data lives.** `homeapi.db` in the app's private storage, which no
-  other app can read and Android's backups leave out. **Uninstalling the app
-  deletes it** — export first.
-- **The time zone** is the phone's (the app passes it in `HOMEAPI_TZ`; Go on
-  Android would otherwise run in UTC), so a Minion 3 display served by the phone
-  shows local time.
-- **When the phone sleeps**, Android may slow the server down even with *Keep
-  running* on. A phone on a charger serves best.
+In the app's private storage, which no other app can read and Android's backups
+leave out. **Uninstalling the app deletes it** — export first.
 
-## Thin client: what to know
+If you used an earlier version's *Run HomeAPI on this phone*, which ran the
+HomeAPI server on the phone, your entries are carried over the first time the
+new version opens, with their ids and dates; the old database file is kept, not
+deleted.
 
+### Not in the phone app yet
+
+- **The REST API.** Nothing on the phone listens on the network, so scripts,
+  `curl` and other devices cannot reach the phone's entries. Earlier versions
+  could ("Serve other devices", by running the server on the phone); if you
+  need an API, run HomeAPI on a server — a Raspberry Pi is plenty — and connect
+  to it.
+- **The Minion 3 e-paper display**, which the server draws.
+- **Being found** by other HomeAPI apps on the network (the phone is not a
+  server).
+
+## Connect to a server
+
+The app shows the server's own web GUI, so everything a browser does, the app
+does: entries, categories, search, the dashboard, the Minion 3 preview, export
+and import.
+
+- **Export** (Settings → Export) saves `homeapi-export-<date>.json` to
+  *Downloads/HomeAPI*, with a message when it lands.
+- **Import** opens Android's file picker.
+- **App settings** on the server's Settings page (shown only inside the app)
+  opens the app's own settings.
 - **HTTPS with a private certificate.** If your server's certificate is from
   your own CA, install that CA in Android (*Settings › Security › Encryption &
   credentials › Install a certificate › CA certificate*); the app trusts it. A
@@ -112,12 +129,22 @@ closed.
   settings**. Check the phone is on the same network, or on your VPN.
 - Links that leave the server open in the phone's browser.
 
+## The home-screen widget
+
+Long-press the home screen, choose **Widgets**, and drag **HomeAPI** out. It asks
+for a key — `tickers`, say — and then shows that entry's value, exactly as
+stored, from whichever HomeAPI the app is set to: the server, or the phone's own
+entries. Tap it to read it again; Android also refreshes it every half hour, and
+the app refreshes it when you switch modes or save an entry on the phone. On
+launchers that offer it, long-press the widget to change its key. A key made
+only of digits is an entry id, as in the API (`/api/entries/12`); the widget's
+title shows which entry it found.
+
 ## Troubleshooting
 
 | Symptom | What to do |
 |---|---|
-| *HomeAPI on this phone would not start*, with a log | Another app may hold the port: change **Port** in settings. Otherwise share the log (**Server log › Share**) with a bug report. |
-| **Find on this network** finds nothing | The server is older than this app, was started with `--discovery-port 0`, a firewall blocks UDP 9998, or the phone is on another network (guest Wi-Fi, mobile data). Type the address instead. |
-| Other devices can't reach the phone | Turn on **Serve other devices**, and use the address in the notification. Some Wi-Fi networks (guest, "client isolation") block devices from reaching each other. |
-| The widget says it cannot reach the server | In full-stack mode, open the app (or turn on *Keep running*); in thin-client mode, check the phone's network. Then tap the widget. |
-| **App settings** is missing from the Settings page | The server is older than the app. Long-press the app's icon and pick **Settings**. |
+| **Find on this network** finds nothing | The server was started with `--discovery-port 0`, a firewall blocks UDP 9998, or the phone is on another network (guest Wi-Fi, mobile data). Type the address instead. |
+| The widget says it cannot reach the server | Check the phone's network, then tap the widget. |
+| **App settings** is missing from the server's Settings page | The server is older than the app. Use the bar above the page, or long-press the app's icon. |
+| Scripts can no longer reach the phone | The phone no longer runs a server (see *Not in the phone app yet*). Export the phone's data, import it on a HomeAPI server, and point the scripts there. |

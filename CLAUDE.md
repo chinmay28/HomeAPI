@@ -18,11 +18,11 @@ Use cases: stock ticker watchlists, home automation configs, bookmarks, notes, a
 - **Icons**: `make icons` (regenerate the Android icons from `frontend/public/icon.svg`), `make icons-check`
 - **Release binaries**: `make release` → `dist/homeapi-linux-{amd64,arm64}` (static, frontend embedded)
 - **Android app**: `cd apps/android && ./gradlew --no-daemon :core:test :app:lintDebug :app:assembleRelease`
-  (`-PcoreOnly :core:test` needs no Android SDK; `-PappServer=false` builds a thin client without Go)
+  (`-PcoreOnly :core:test` needs no Android SDK; the build needs no Go or Node)
 
 ## Architecture
 - **Backend**: Go with `net/http` standard library, SQLite via `modernc.org/sqlite` (pure Go, no CGO).
-  Every build is `CGO_ENABLED=0`; keep it that way — the Android app runs the same static binary.
+  Every build is `CGO_ENABLED=0`; keep it that way — the single static binary is the deployment.
   The driver's DSN options (`driverOptions` in `internal/db/db.go`) make timestamps read and write
   exactly as the old `mattn/go-sqlite3` build did; `internal/db/testdata/mattn-go-sqlite3.db` pins it.
 - **Frontend**: React (Create React App), embedded into Go binary via `embed.FS`
@@ -40,8 +40,9 @@ internal/display/    - Minion 3 e-paper frame renderer: pure, deterministic, gol
 internal/version/    - Application version (stamped Date + Patch, from the commit)
 internal/serve/      - Flags/env → bind address, discovery, graceful SIGTERM shutdown
 internal/discovery/  - UDP discovery responder (HOMEAPI-DISCOVER/1 on 9998), mirrored by the app
-internal/hostenv/    - HOMEAPI_TZ → time.Local (Go on Android starts in UTC); inert when unset
-apps/android/        - The Android app: thin client or the same binary on the phone (apps/android/README.md)
+internal/hostenv/    - HOMEAPI_TZ → time.Local for hosts without a zone database; inert when unset
+                       (written for the old on-phone server; the Android app no longer uses it)
+apps/android/        - The Android app: thin client, or a native HomeAPI on the phone (apps/android/README.md)
 frontend/            - React application
 scripts/version.mjs  - Assembles the version for the Go and web builds
 docs/                - Design document and user guide
@@ -107,8 +108,7 @@ bump, and it is never the build clock (only an unstamped `go build`, which has
 no commit to ask, falls back to the build month under patch 0). The month is
 not zero-padded, which keeps the string valid semver. `scripts/version.mjs` is
 the one place it is assembled: `--ldflags` prints the `-X …version.Patch/Date`
-flags every Go build is stamped with (Makefile, the release workflow, the
-Android app's server build), the web bundle reads it as `REACT_APP_VERSION`,
+flags every Go build is stamped with (Makefile, the release workflow), the web bundle reads it as `REACT_APP_VERSION`,
 and the APK takes it as `-PappVersionName` / `-PappVersionCode`, so the GUI
 header, `--version`, `/api/health` and the app always agree. A build without
 git, or a shallow clone, reports patch `0`; anything building a release needs
@@ -126,16 +126,37 @@ The application version is *not* the export/import format version — that is a
 separate `version` field and stays at `"1"`.
 
 ## Android app
-`apps/android` (see `apps/android/README.md`, user guide `docs/ANDROID.md`) is
-HomeAPI's web GUI in a web view, against a remote server or the same `homeapi`
-binary run on the phone (`CGO_ENABLED=0 GOOS=linux GOARCH=arm64 -tags
-timetzdata`, packaged as `libhomeapi.so`). Every decision it makes lives in
-`:core` with a JUnit test; `:app` is glue. Rules:
-- The server flags/env it uses (`--host`, `--discovery-port`, `HOMEAPI_TZ`,
-  `HOMEAPI_NAME`, `HOMEAPI_DB_PATH`) are ordinary documented settings, inert
-  when unset; keep server changes for the app additive like that.
+`apps/android` (see `apps/android/README.md`, user guide `docs/ANDROID.md`) has
+two modes, switched with one tap (`core/ModeSwitch`, `ModeShortcuts`):
+**Connect to a server** — HomeAPI's web GUI in a web view, from a server
+elsewhere — and **Run on this phone** — a native Kotlin/Compose HomeAPI over a
+Room database. No server runs on the phone, and the APK builds nothing from the
+Go or frontend trees. Every decision lives in `:core` with a JUnit test; `:app`
+is glue. Rules:
+- **The phone's HomeAPI is the one exception to "the server owns the data
+  rules".** `:core`'s `HomeApi`, `EntryValue`, `ExportData`/`ImportFile`,
+  `Json`, `GoTime` and `FeaturedStats` are ports of `internal/db`,
+  `internal/api`, `internal/models` and `frontend/src/api.js`/`prefs.js`, held
+  there by the server's own tests ported case for case (`HomeApiTest`,
+  `BulkDeleteTest`, `ExportImportTest`, `EntryValueTest`…), some reading
+  `internal/db/testdata/mattn-go-sqlite3.json` straight from the repository.
+  **Change a data rule (validation, value encoding, lookup, bulk delete,
+  import/export) in both places, with its test in both.** The Room DAO is
+  db.go's SQL, so LIKE and ordering are SQLite's on both.
+- **Data moves between phone and server only as the export file** (format
+  `"1"`): the phone writes exactly what the web GUI saves and reads what a
+  server exports. The backward-compat rules above apply to that file on the
+  phone too.
+- The phone has **no REST API** (the old full-stack mode's "Serve other
+  devices" is gone with the on-phone server); don't add an HTTP server to the
+  app. The Minion 3 display stays server-only.
+- Switching modes never moves or deletes data; each mode keeps its own state
+  (the server address in settings, the phone's entries in its database).
 - `internal/discovery`'s `DefaultPort`/`Query`/`Service` are mirrored in
-  `core/DiscoveryProtocol.kt`, whose test reads them out of the Go source.
+  `core/DiscoveryProtocol.kt`, whose test reads them out of the Go source. The
+  server flags/env written for the old on-phone server (`--host`,
+  `--discovery-port`, `HOMEAPI_TZ`, `HOMEAPI_NAME`, `HOMEAPI_DB_PATH`) stay as
+  ordinary documented server settings; keep server changes additive like that.
 - Web hooks for the app feature-detect `window.homeapiApp`
   (`frontend/src/nativeApp.js`) and change nothing in a plain browser.
 - Icons are generated (`make icons`); never hand-edit a `mipmap-*` PNG,

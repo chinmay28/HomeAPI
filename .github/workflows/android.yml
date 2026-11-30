@@ -1,17 +1,20 @@
 name: HomeAPI (Android app)
 
-# Builds the phone app and runs its tests whenever it changes, or anything it
-# packages does: in full-stack mode the APK carries the homeapi server itself,
-# built from cmd/ and internal/ with the web GUI embedded, so a change to the
-# server or the frontend is a change to the app.
+# Builds the phone app and runs its tests whenever it changes, or whatever its
+# tests hold it to: :core's ported data rules are checked against the server's
+# own Go source and fixtures (internal/discovery, internal/db/testdata), and the
+# icons come from frontend/public/icon.svg. The APK itself carries nothing from
+# the Go or frontend trees.
 
 on:
   pull_request:
     paths:
       - "apps/android/**"
-      - "cmd/**"
+      - "cmd/homeapi-icons/**"
       - "internal/**"
-      - "frontend/**"
+      - "frontend/public/icon.svg"
+      - "frontend/src/api.js"
+      - "frontend/src/prefs.js"
       - "go.mod"
       - "go.sum"
       - ".github/workflows/android.yml"
@@ -19,9 +22,11 @@ on:
     branches: [main]
     paths:
       - "apps/android/**"
-      - "cmd/**"
+      - "cmd/homeapi-icons/**"
       - "internal/**"
-      - "frontend/**"
+      - "frontend/public/icon.svg"
+      - "frontend/src/api.js"
+      - "frontend/src/prefs.js"
       - "go.mod"
       - "go.sum"
       - ".github/workflows/android.yml"
@@ -44,12 +49,6 @@ jobs:
         with:
           go-version-file: go.mod
 
-      # The server inside the APK embeds the web GUI, which the Gradle build
-      # makes with `make frontend`.
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -57,12 +56,11 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      # The Go side the app depends on — what it starts the server with
-      # (serve), the zone it hands it (hostenv), the discovery it answers
-      # (discovery) — and the icons it carries, derived from icon.svg.
+      # The Go side the app mirrors — the discovery it asks, the data rules
+      # :core ports (db, api, models) — and the icons it carries.
       - name: Go tests the app relies on
         working-directory: .
-        run: go test -count=1 ./internal/serve/ ./internal/hostenv/ ./internal/discovery/ ./cmd/homeapi-icons/
+        run: go test -count=1 ./internal/discovery/ ./internal/db/ ./internal/api/ ./internal/models/ ./cmd/homeapi-icons/
 
       # Everything the app decides, as plain JVM tests.
       - name: Unit tests
@@ -75,18 +73,14 @@ jobs:
       - name: Build
         run: ./gradlew --no-daemon :app:assembleRelease
 
-      # An APK without the server builds fine and then has no full-stack
-      # mode at all, so its absence fails the build. So does a server built
-      # without the web GUI in it, or one that is not a static binary.
-      - name: Check the server is in the APK
+      # Run on this phone is native: the APK must carry the page bridge for
+      # the server mode, and no server binary at all.
+      - name: Check the APK
         run: |
           apk=$(ls app/build/outputs/apk/release/*.apk)
-          unzip -l "$apk" | grep -q "lib/arm64-v8a/libhomeapi.so" || { echo "no libhomeapi.so for arm64-v8a in $apk" >&2; exit 1; }
           unzip -l "$apk" | grep -q "assets/homeapi-bridge.js" || { echo "no page bridge in $apk" >&2; exit 1; }
-          so=app/build/generated/homeapiServer/jniLibs/arm64-v8a/libhomeapi.so
-          file "$so" | grep -q "ARM aarch64.*statically linked" || { file "$so"; echo "libhomeapi.so is not a static arm64 binary" >&2; exit 1; }
-          grep -q 'id="root"' ../../cmd/homeapi/frontend_build/index.html || { echo "the embedded web GUI is not a real build" >&2; exit 1; }
-          echo "libhomeapi.so present for arm64-v8a, static, with the web GUI embedded"
+          if unzip -l "$apk" | grep -q "libhomeapi.so"; then echo "a server binary is in $apk" >&2; exit 1; fi
+          echo "page bridge present, no server binary"
 
       - uses: actions/upload-artifact@v4
         with:

@@ -12,6 +12,33 @@ manual run) whose version has no section fails. A heading must name the tag
 exactly. Work not yet released goes under `## Unreleased`, which never matches a
 version; rename it to the version when cutting the release.
 
+## Unreleased
+
+### HomeAPI for Android: Run on this phone is now a native app
+
+- **Run on this phone** is HomeAPI as a native app — Dashboard (with featured
+  stats), Entries (category filter, search, paging, bulk delete of what a filter
+  matches), Entry detail with Edit and Delete, Settings (theme, export,
+  import) — in the web GUI's layout and colours, light and dark. It no longer
+  runs the HomeAPI server on the phone: no background service, no notification,
+  and the APK is smaller.
+- **Moving data**: Export Data on the phone writes the same file a server
+  exports, and Import Data reads a server's export (merge or replace), so data
+  moves either way.
+- **Upgrading** from the server-on-the-phone mode carries its entries over —
+  ids, values and dates — the first time the new version opens; the old
+  database file is kept.
+- **Switching is one tap**, and loses nothing: the phone's app bar has
+  *Use server …*, the server mode has a bar with *Use this phone*, and a long
+  press on the icon offers *Switch to server* / *Switch to phone*. Each mode
+  keeps its own data and settings. With no server address set yet, switching
+  asks for one, and Back leaves the phone as it was.
+- The home-screen widget reads the phone's own entries in phone mode.
+- **Removed:** *Serve other devices* (scripts on the network using the phone's
+  REST API), the phone's server log, port and name settings. The phone has no
+  REST API now; run HomeAPI on a server for scripts and the Minion 3 display.
+  The server itself is unchanged.
+
 ## v2026.11.25
 
 **Downloads:** **`homeapi.apk`** (new: HomeAPI for Android — on the phone, open
