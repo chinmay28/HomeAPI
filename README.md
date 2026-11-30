@@ -5,8 +5,7 @@ A self-hosted REST API and web GUI for storing simple key-value text data. Compi
 **Use cases:** stock ticker watchlists, home automation configs, bookmarks, notes, and any simple text data that needs to be read/written by scripts or humans.
 
 **On Android:** [HomeAPI for Android](docs/ANDROID.md) opens your server — or
-is a HomeAPI of its own on the phone, switched with one tap — and adds a
-home-screen widget. Install
+runs the whole thing on the phone — and adds a home-screen widget. Install
 [`homeapi.apk`](https://github.com/chinmay28/homeapi/releases/latest/download/homeapi.apk)
 from the latest release.
 
@@ -99,8 +98,8 @@ make build
 - **Search** - full-text search across keys and values
 - **Import/Export** - backup and restore data as JSON
 - **SQLite storage** - reliable, single-file database
-- **Android app** - opens your server, or runs natively on the phone (export
-  on one, import on the other to move data), with a home-screen widget ([docs/ANDROID.md](docs/ANDROID.md))
+- **Android app** - thin client or the whole server on the phone, with a
+  home-screen widget ([docs/ANDROID.md](docs/ANDROID.md))
 
 ## API Endpoints
 
@@ -172,7 +171,7 @@ curl -X POST http://localhost:9999/api/import \
 | `HOMEAPI_HOST` | every interface | Address to bind (`--host`), e.g. `127.0.0.1` for this machine only |
 | `HOMEAPI_DISCOVERY_PORT` | `9998` | UDP port that answers network discovery (`--discovery-port`); `0` turns it off, and a loopback bind never answers |
 | `HOMEAPI_NAME` | the hostname | Name announced to discovery |
-| `HOMEAPI_TZ` | unset | IANA zone to use as local time (for a host without a zone database; otherwise the system zone applies) |
+| `HOMEAPI_TZ` | unset | IANA zone to use as local time (the Android app sets it; elsewhere the system zone applies) |
 
 Flags (`--port`, `--host`, `--discovery-port`) override their variables. The
 database directory and file are created automatically on first run.
@@ -190,7 +189,7 @@ loopback, link-local and Tailscale addresses, and is off with
 - **Node.js** 24+ (LTS) and npm (for frontend build)
 - No C compiler: the SQLite driver is pure Go (`modernc.org/sqlite`) and the
   binary is built with `CGO_ENABLED=0`, so it is static and cross-compiles
-  to any `GOOS`/`GOARCH`
+  to any `GOOS`/`GOARCH` (the Android app's full-stack mode relies on this)
 
 Run `./scripts/install-prereqs.sh` to install all prerequisites automatically. Supports Ubuntu/Debian, Fedora, RHEL/CentOS, Arch Linux, and macOS (Homebrew).
 
@@ -251,7 +250,7 @@ internal/middleware/    HTTP middleware (CORS, logging)
 internal/version/      Application version (see "Versioning" below)
 internal/serve/        Flags/env → bind address, discovery, graceful stop
 internal/discovery/    UDP discovery responder ("Find on this network")
-internal/hostenv/      HOMEAPI_TZ → local time (hosts without a zone database)
+internal/hostenv/      HOMEAPI_TZ → local time (for the Android app)
 cmd/homeapi-icons/     Derives the Android icons from frontend/public/icon.svg
 apps/android/          The Android app (see apps/android/README.md)
 frontend/src/          React application source

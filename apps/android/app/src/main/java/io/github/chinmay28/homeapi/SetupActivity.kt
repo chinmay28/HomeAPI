@@ -1,6 +1,5 @@
 package io.github.chinmay28.homeapi
 
-import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
@@ -16,29 +15,17 @@ import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import io.github.chinmay28.homeapi.core.AppMode
 import io.github.chinmay28.homeapi.core.DiscoveryProtocol
-import io.github.chinmay28.homeapi.core.ModeSwitch
+import io.github.chinmay28.homeapi.core.Origin
 import kotlin.concurrent.thread
 
 /**
  * The first screen: is HomeAPI on another machine, or on this phone?
  *
- * Only the choice is made here: a server's own web GUI comes next, or the
- * app's native HomeAPI. The developer badge sits at the bottom, as it does in
- * the GUI's header, and throws itself up full screen when tapped.
- *
- * Opened with [askForServer] it is the address screen of a switch from the
- * phone to a server that has no address yet: only an address it accepts
- * switches the app, and Back leaves the phone mode exactly as it was.
+ * Only the choice is made here; everything else is HomeAPI's own web GUI,
+ * which comes next. The developer badge sits at the bottom, as it does in the
+ * GUI's header, and throws itself up full screen when tapped.
  */
 class SetupActivity : AppCompatActivity() {
-    companion object {
-        private const val EXTRA_ASK_SERVER = "ask_server"
-
-        /** The address screen for a switch to a server that has none set yet. */
-        fun askForServer(context: Context): Intent =
-            Intent(context, SetupActivity::class.java).putExtra(EXTRA_ASK_SERVER, true)
-    }
-
     private var mode: AppMode? = null
 
     private lateinit var remote: MaterialCardView
@@ -77,30 +64,33 @@ class SetupActivity : AppCompatActivity() {
         val existing = store.load()
         address.setText(existing.serverAddress)
 
-        val askingForServer = intent.getBooleanExtra(EXTRA_ASK_SERVER, false)
-        if (askingForServer) {
-            // The phone is already the other mode; this is only "which server".
-            phone.visibility = View.GONE
-            findViewById<android.widget.TextView>(R.id.intro).setText(R.string.setup_intro_server)
+        val canRunHere = LocalServer.available(this)
+        if (!canRunHere) {
+            phone.isEnabled = false
+            phone.alpha = 0.5f
+            findViewById<android.widget.TextView>(R.id.phone_body).setText(R.string.setup_phone_unavailable)
         }
 
         remote.setOnClickListener { choose(AppMode.REMOTE) }
-        phone.setOnClickListener { choose(AppMode.ON_PHONE) }
+        phone.setOnClickListener { if (canRunHere) choose(AppMode.ON_PHONE) }
         address.doAfterTextChanged { addressLayout.error = null; refresh() }
         find.setOnClickListener { discover() }
         go.setOnClickListener {
             val m = mode ?: return@setOnClickListener
-            val c = if (m == AppMode.REMOTE) {
-                ModeSwitch.withAddress(store.load(), address.text.toString()).getOrElse {
+            var c = store.load().copy(mode = m)
+            if (m == AppMode.REMOTE) {
+                val o = Origin.parse(address.text.toString()).getOrElse {
                     addressLayout.error = it.message
                     return@setOnClickListener
                 }
-            } else {
-                store.load().copy(mode = AppMode.ON_PHONE)
+                c = c.copy(serverAddress = o.toString())
             }
-            ModeShortcuts.apply(this, c)
+            store.save(c)
+            EntryWidgetProvider.refreshAll(this)
+            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
+            finish()
         }
-        choose(if (askingForServer) AppMode.REMOTE else existing.mode)
+        choose(existing.mode ?: if (canRunHere) null else AppMode.REMOTE)
     }
 
     private fun choose(m: AppMode?) {

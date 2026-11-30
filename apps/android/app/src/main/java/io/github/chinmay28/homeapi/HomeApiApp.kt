@@ -8,15 +8,17 @@ class HomeApiApp : Application() {
     override fun onCreate() {
         super.onCreate()
         val nm = getSystemService(NotificationManager::class.java)
-        // The old full-stack mode's "server running" channel has no use now.
-        nm.deleteNotificationChannel("server")
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_SERVER, getString(R.string.channel_server), NotificationManager.IMPORTANCE_LOW)
+                .apply { setShowBadge(false) },
+        )
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_DOWNLOADS, getString(R.string.channel_downloads), NotificationManager.IMPORTANCE_LOW),
         )
-        ModeShortcuts.update(this)
     }
 
     companion object {
+        const val CHANNEL_SERVER = "server"
         const val CHANNEL_DOWNLOADS = "downloads"
     }
 }
