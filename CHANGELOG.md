@@ -12,6 +12,14 @@ manual run) whose version has no section fails. A heading must name the tag
 exactly. Work not yet released goes under `## Unreleased`, which never matches a
 version; rename it to the version when cutting the release.
 
+## Unreleased
+
+- **Android: switch modes in one tap.** A slim strip above the page shows
+  which HomeAPI is open (on this phone, or the server's name) with a
+  **Switch** button, and a long press on the app's icon offers the same
+  switch. Both modes keep their settings and data; with no server set yet,
+  Switch asks for one first.
+
 ## v2026.11.25
 
 **Downloads:** **`homeapi.apk`** (new: HomeAPI for Android — on the phone, open
