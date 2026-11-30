@@ -59,4 +59,14 @@ class EntryWidgetTest {
         assertEquals(EntryWidget.MAX_CHARS, v.text.length)
         assertTrue(v.text.endsWith("…"))
     }
+
+    @Test
+    fun onThePhoneTheSameLookupReadsTheDatabase() {
+        val api = HomeApi(MemoryEntryStore())
+        val e = api.create("watchlist", "tickers", "AAPL\nMSFT\n")
+        assertEquals(WidgetContent.Value("tickers", "watchlist", "AAPL\nMSFT"), EntryWidget.local("tickers", api.resolve("tickers")))
+        // A key of digits is an id, as /api/entries/<key> reads it.
+        assertEquals("tickers", (EntryWidget.local(e.id.toString(), api.resolve(e.id.toString())) as WidgetContent.Value).key)
+        assertEquals(WidgetContent.Missing("gone"), EntryWidget.local("gone", api.resolve("gone")))
+    }
 }

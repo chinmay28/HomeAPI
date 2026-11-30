@@ -23,7 +23,7 @@ sealed class WidgetContent {
 /**
  * The home-screen widget: one entry's value, pinned by key.
  *
- * It asks `GET /api/entries/<key>` — the same lookup a script does — and
+ * Against a server it asks `GET /api/entries/<key>` — the same lookup a script does — and
  * shows `value_text`, the value byte-for-byte as stored, falling back to the
  * parsed `value` for a server too old to send it (the same rule as the web
  * GUI's valueText()). A key made only of digits is an entry id to the API,
@@ -59,6 +59,14 @@ object EntryWidget {
         404 -> WidgetContent.Missing(key)
         else -> WidgetContent.Problem(key, "The server answered $status.")
     }
+
+    /**
+     * The same answer from the phone's own HomeAPI: [entry] is what
+     * [HomeApi.resolve] found for [key] — the lookup `/api/entries/<key>`
+     * does, so a widget reads the same entry in either mode.
+     */
+    fun local(key: String, entry: Entry?): WidgetContent =
+        if (entry == null) WidgetContent.Missing(key) else WidgetContent.Value(entry.key, entry.category, clip(entry.value))
 
     /** The parsed `value` as text: a `{"data": …}` envelope is its string. */
     fun display(v: Any?): String = when {
