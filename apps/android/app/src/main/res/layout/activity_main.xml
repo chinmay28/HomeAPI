@@ -1,94 +1,145 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/root"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:orientation="vertical">
 
-    <WebView
-        android:id="@+id/web"
+    <!-- Which HomeAPI this is, and one tap to the other one. Above the page,
+         never over it. -->
+    <LinearLayout
+        android:id="@+id/mode_strip"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:visibility="invisible" />
+        android:layout_height="wrap_content"
+        android:background="@color/homeapi_surface"
+        android:gravity="center_vertical"
+        android:minHeight="32dp"
+        android:orientation="horizontal"
+        android:paddingStart="16dp"
+        android:paddingEnd="4dp">
 
-    <!-- Starting, unreachable, failed: anything that is not HomeAPI itself. -->
-    <ScrollView
-        android:id="@+id/status"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:fillViewport="true">
-
-        <LinearLayout
-            android:layout_width="match_parent"
+        <TextView
+            android:id="@+id/mode_label"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="middle"
+            android:fontFamily="monospace"
+            android:singleLine="true"
+            android:textColor="@color/homeapi_muted"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/mode_switch"
+            android:layout_width="wrap_content"
+            android:layout_height="32dp"
+            android:background="?attr/selectableItemBackground"
             android:gravity="center"
-            android:orientation="vertical"
-            android:padding="28dp">
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:text="@string/strip_switch"
+            android:textColor="@color/homeapi_accent"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+    </LinearLayout>
 
-            <ImageView
-                android:layout_width="72dp"
-                android:layout_height="72dp"
-                android:layout_marginBottom="16dp"
-                android:contentDescription="@null"
-                android:src="@drawable/homeapi_logo" />
+    <View
+        android:id="@+id/mode_strip_rule"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/homeapi_border" />
 
-            <ProgressBar
-                android:id="@+id/status_progress"
-                style="?android:attr/progressBarStyle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="16dp"
-                android:indeterminateTint="@color/homeapi_accent" />
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
 
-            <TextView
-                android:id="@+id/status_text"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:fontFamily="monospace"
-                android:gravity="center"
-                android:textColor="@color/homeapi_text"
-                android:textSize="15sp" />
+        <WebView
+            android:id="@+id/web"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="invisible" />
 
-            <TextView
-                android:id="@+id/status_detail"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:fontFamily="monospace"
-                android:textColor="@color/homeapi_muted"
-                android:textIsSelectable="true"
-                android:textSize="11sp"
-                android:visibility="gone" />
+        <!-- Starting, unreachable, failed: anything that is not HomeAPI itself. -->
+        <ScrollView
+            android:id="@+id/status"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:fillViewport="true">
 
             <LinearLayout
-                android:id="@+id/status_buttons"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="20dp"
-                android:orientation="horizontal"
-                android:visibility="gone">
+                android:gravity="center"
+                android:orientation="vertical"
+                android:padding="28dp">
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/retry"
+                <ImageView
+                    android:layout_width="72dp"
+                    android:layout_height="72dp"
+                    android:layout_marginBottom="16dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/homeapi_logo" />
+
+                <ProgressBar
+                    android:id="@+id/status_progress"
+                    style="?android:attr/progressBarStyle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginEnd="12dp"
-                    android:text="@string/retry" />
+                    android:layout_marginBottom="16dp"
+                    android:indeterminateTint="@color/homeapi_accent" />
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/settings"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
+                <TextView
+                    android:id="@+id/status_text"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="@string/open_settings" />
+                    android:fontFamily="monospace"
+                    android:gravity="center"
+                    android:textColor="@color/homeapi_text"
+                    android:textSize="15sp" />
+
+                <TextView
+                    android:id="@+id/status_detail"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:fontFamily="monospace"
+                    android:textColor="@color/homeapi_muted"
+                    android:textIsSelectable="true"
+                    android:textSize="11sp"
+                    android:visibility="gone" />
+
+                <LinearLayout
+                    android:id="@+id/status_buttons"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="20dp"
+                    android:orientation="horizontal"
+                    android:visibility="gone">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/retry"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="12dp"
+                        android:text="@string/retry" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/settings"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/open_settings" />
+                </LinearLayout>
             </LinearLayout>
-        </LinearLayout>
-    </ScrollView>
+        </ScrollView>
 
-    <!-- Video gone full screen. -->
-    <FrameLayout
-        android:id="@+id/fullscreen"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:background="@android:color/black"
-        android:visibility="gone" />
-</FrameLayout>
+        <!-- Video gone full screen. -->
+        <FrameLayout
+            android:id="@+id/fullscreen"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@android:color/black"
+            android:visibility="gone" />
+    </FrameLayout>
+</LinearLayout>

@@ -8,6 +8,7 @@
 
     <!-- First run -->
     <string name="setup_intro">Where is your HomeAPI? You can change this later in the app\'s settings.</string>
+    <string name="setup_intro_switch">Which server should the app switch to? HomeAPI on this phone stays as it is — switch back in one tap.</string>
     <string name="setup_remote_title">Connect to a server</string>
     <string name="setup_remote_body">HomeAPI runs on another machine — a Raspberry Pi, a desktop, a server. This phone opens it, like a browser would.</string>
     <string name="setup_address_hint">Server address, e.g. 192.168.1.20 (port 9999) or https://home.example.com</string>
@@ -101,4 +102,14 @@
     <string name="widget_empty">(empty)</string>
     <string name="widget_updated">Read at %1$s · tap to refresh</string>
     <string name="widget_tap_retry">Tap to try again</string>
+
+    <!-- The strip above the page, and the launcher shortcut: one tap between the modes. -->
+    <string name="strip_on_phone">On this phone</string>
+    <string name="strip_server">Server: %1$s</string>
+    <string name="strip_switch">Switch</string>
+    <string name="strip_switch_to_phone">Switch to this phone</string>
+    <string name="strip_switch_to_server">Switch to %1$s</string>
+    <string name="strip_switch_to_new_server">Connect to a server</string>
+    <string name="shortcut_phone_short">This phone</string>
+    <string name="shortcut_new_server_short">A server</string>
 </resources>

@@ -24,6 +24,10 @@ import kotlin.concurrent.thread
  * Only the choice is made here; everything else is HomeAPI's own web GUI,
  * which comes next. The developer badge sits at the bottom, as it does in the
  * GUI's header, and throws itself up full screen when tapped.
+ *
+ * Opened with [EXTRA_FOR_SERVER] it is the one-tap switch's address screen:
+ * from HomeAPI on this phone, with no server remembered yet. Only the server
+ * card is offered; Continue switches to it, Back leaves the phone as it was.
  */
 class SetupActivity : AppCompatActivity() {
     private var mode: AppMode? = null
@@ -64,8 +68,12 @@ class SetupActivity : AppCompatActivity() {
         val existing = store.load()
         address.setText(existing.serverAddress)
 
+        val forServer = intent.getBooleanExtra(EXTRA_FOR_SERVER, false)
         val canRunHere = LocalServer.available(this)
-        if (!canRunHere) {
+        if (forServer) {
+            phone.visibility = View.GONE
+            findViewById<android.widget.TextView>(R.id.intro).setText(R.string.setup_intro_switch)
+        } else if (!canRunHere) {
             phone.isEnabled = false
             phone.alpha = 0.5f
             findViewById<android.widget.TextView>(R.id.phone_body).setText(R.string.setup_phone_unavailable)
@@ -90,7 +98,12 @@ class SetupActivity : AppCompatActivity() {
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
             finish()
         }
-        choose(existing.mode ?: if (canRunHere) null else AppMode.REMOTE)
+        choose(if (forServer) AppMode.REMOTE else existing.mode ?: if (canRunHere) null else AppMode.REMOTE)
+    }
+
+    companion object {
+        /** Asked for by the one-tap switch: a server to switch to. */
+        const val EXTRA_FOR_SERVER = "for_server"
     }
 
     private fun choose(m: AppMode?) {
