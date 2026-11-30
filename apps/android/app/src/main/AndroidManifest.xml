@@ -6,14 +6,11 @@
          drivers drop unless the app holds a multicast lock. -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
-    <!-- HomeAPI on the phone runs as a foreground service, so it keeps
-         working while the app is in the background and says so. -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- A download's progress (Settings → Export on a server). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <!-- allowBackup off: the database is the person's own data, moved with
-         HomeAPI's export, and has no business in somebody else's backup. -->
+    <!-- allowBackup off: the phone's database is the person's own data, moved
+         with HomeAPI's export, and has no business in somebody else's backup. -->
     <application
         android:name=".HomeApiApp"
         android:allowBackup="false"
@@ -37,6 +34,30 @@
             <meta-data
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
+        </activity>
+
+        <!-- Run on this phone: HomeAPI's native screens over the phone's own
+             database. -->
+        <activity
+            android:name=".phone.NativeActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- The launcher shortcut "Switch to server / Switch to phone".
+             Exported because the launcher starts it; it can only move the app
+             between its two modes, which loses nothing. -->
+        <activity
+            android:name=".SwitchModeActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:noHistory="true"
+            android:theme="@style/Theme.HomeAPI.Invisible">
+            <intent-filter>
+                <action android:name="io.github.chinmay28.homeapi.SWITCH_MODE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
         </activity>
 
         <activity
@@ -90,15 +111,6 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/entry_widget_info" />
         </receiver>
-
-        <service
-            android:name=".ServerService"
-            android:exported="false"
-            android:foregroundServiceType="specialUse">
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Runs the user's own self-hosted key-value store server on the device, which the app's interface, its widget and other devices on the user's network connect to." />
-        </service>
 
         <provider
             android:name="androidx.core.content.FileProvider"

@@ -4,6 +4,65 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+    <!-- Which HomeAPI this is, always in view, and the one-tap switch to the
+         phone's own. Slim, so the server's page keeps the screen. -->
+    <LinearLayout
+        android:id="@+id/mode_bar"
+        android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:background="@color/homeapi_surface"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="12dp"
+        android:paddingEnd="4dp">
+
+        <TextView
+            android:id="@+id/mode_label"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:drawablePadding="6dp"
+            android:ellipsize="middle"
+            android:fontFamily="monospace"
+            android:singleLine="true"
+            android:textColor="@color/homeapi_muted"
+            android:textSize="12sp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/mode_switch"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minHeight="36dp"
+            android:text="@string/mode_use_phone"
+            android:textSize="12sp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/mode_settings"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:contentDescription="@string/open_settings"
+            android:minHeight="36dp"
+            android:text="@string/settings_short"
+            android:textSize="12sp" />
+    </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/homeapi_border" />
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
     <WebView
         android:id="@+id/web"
         android:layout_width="match_parent"
@@ -83,6 +142,9 @@
             </LinearLayout>
         </LinearLayout>
     </ScrollView>
+
+    </FrameLayout>
+    </LinearLayout>
 
     <!-- Video gone full screen. -->
     <FrameLayout

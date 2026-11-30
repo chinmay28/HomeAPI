@@ -1,39 +1,17 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+    id("com.google.devtools.ksp")
 }
 
-// Full-stack mode runs the real homeapi binary, built from this repository by
-// the Go toolchain and packaged as a native library (libhomeapi.so), which is
-// the one place Android lets an app keep a file it may execute.
-//
-//   -PappServer=false             build a thin client only, without Go
-//   -PappServerAbis=arm64-v8a,x86_64
-//                                 which ABIs get a server (x86_64 is for the
-//                                 emulator); arm64-v8a by default
-//   -PappGo=/path/to/go           the go command, if it is not on PATH
-//   -PappVersionName=v2026.11.30 -PappVersionCode=30 -PappVersionDate=2026-11
+//   -PappVersionName=v2026.11.30 -PappVersionCode=30
 //                                 stamped by the release workflow from
-//                                 scripts/version.mjs, so the APK, the
-//                                 server inside it and its web GUI agree
-val repoRoot = rootProject.projectDir.resolve("../..").canonicalFile
-val withServer = (findProperty("appServer") as String?) != "false"
-val serverAbis = ((findProperty("appServerAbis") as String?) ?: "arm64-v8a")
-    .split(',').map { it.trim() }.filter { it.isNotEmpty() }
-val goCommand = (findProperty("appGo") as String?) ?: "go"
-val serverLibs = layout.buildDirectory.dir("generated/homeapiServer/jniLibs")
-
-// A static linux binary, not GOOS=android: HomeAPI's SQLite is
-// modernc.org/sqlite, whose C-to-Go libc targets linux (CountRoster learned
-// the same, MOBILE.md §2.1), and CGO_ENABLED=0 linux/arm64 runs on Android
-// as it stands. The zone database is built in (timetzdata), since a phone has
-// none Go can read; HOMEAPI_TZ names the zone.
-data class GoTarget(val goos: String, val goarch: String)
-val goTargets = mapOf(
-    "arm64-v8a" to GoTarget("linux", "arm64"),
-    "x86_64" to GoTarget("linux", "amd64"),
-)
-
+//                                 scripts/version.mjs
+//
+// No Go and no Node: the thin client shows a server's own web GUI, and
+// "Run on this phone" is native (Compose + Room), so nothing from the rest of
+// the repository is built into the APK.
 android {
     namespace = "io.github.chinmay28.homeapi"
     compileSdk = 35
@@ -48,11 +26,11 @@ android {
         // (which only grows, as Android requires of an update).
         versionCode = (findProperty("appVersionCode") as String?)?.toInt() ?: 1
         versionName = (findProperty("appVersionName") as String?) ?: "dev"
-        buildConfigField("boolean", "HAS_SERVER", withServer.toString())
     }
 
     buildFeatures {
         buildConfig = true
+        compose = true
     }
 
     buildTypes {
@@ -72,16 +50,6 @@ android {
                         ?: System.getenv("ANDROID_KEYSTORE_PASSWORD")
                 }
             } ?: signingConfigs.getByName("debug")
-        }
-    }
-
-    sourceSets["main"].jniLibs.srcDir(serverLibs)
-
-    packaging {
-        jniLibs {
-            // Installed as a file on disk, not mapped from inside the APK:
-            // the server is exec'd, not loaded.
-            useLegacyPackaging = true
         }
     }
 
@@ -107,60 +75,6 @@ android {
     }
 }
 
-if (withServer) {
-    val frontendBuild = repoRoot.resolve("cmd/homeapi/frontend_build")
-    // The binary embeds the web GUI; without a real build in
-    // cmd/homeapi/frontend_build it would serve a blank page, so build one
-    // when it is missing (`make frontend`, which needs Node) and refuse to go
-    // on if that leaves nothing there.
-    val frontend = tasks.register<Exec>("buildHomeapiFrontend") {
-        description = "Builds the web GUI into cmd/homeapi/frontend_build (make frontend)"
-        workingDir = repoRoot
-        onlyIf { !frontendBuild.resolve("static").isDirectory }
-        commandLine("make", "frontend")
-    }
-    val checkFrontend = tasks.register("checkHomeapiFrontend") {
-        dependsOn(frontend)
-        doLast {
-            if (!frontendBuild.resolve("index.html").isFile || !frontendBuild.resolve("static").isDirectory) {
-                throw GradleException("no web GUI build in $frontendBuild — run `make frontend` in the repository root")
-            }
-        }
-    }
-
-    val version = (findProperty("appVersionCode") as String?) ?: "0"
-    val date = (findProperty("appVersionDate") as String?) ?: ""
-    val versionPkg = "github.com/chinmay28/homeapi/internal/version"
-    val buildAll = tasks.register("buildHomeapiServer")
-    for (abi in serverAbis) {
-        val target = goTargets[abi] ?: throw GradleException("no Go target for ABI $abi (known: ${goTargets.keys})")
-        val out = serverLibs.map { it.file("$abi/libhomeapi.so") }
-        val task = tasks.register<Exec>("buildHomeapiServer-$abi") {
-            description = "Builds homeapi for $abi as libhomeapi.so"
-            dependsOn(checkFrontend)
-            workingDir = repoRoot
-            inputs.files(fileTree(repoRoot) {
-                include("go.mod", "go.sum", "cmd/homeapi/**", "internal/**")
-                exclude("**/*_test.go", "**/testdata/**")
-            })
-            inputs.property("version", version)
-            inputs.property("date", date)
-            outputs.file(out)
-            environment("CGO_ENABLED", "0")
-            environment("GOOS", target.goos)
-            environment("GOARCH", target.goarch)
-            commandLine(
-                goCommand, "build", "-trimpath", "-tags", "timetzdata",
-                "-ldflags=-s -w -X $versionPkg.Patch=$version -X $versionPkg.Date=$date",
-                "-o", out.get().asFile.absolutePath,
-                "./cmd/homeapi",
-            )
-        }
-        buildAll.configure { dependsOn(task) }
-    }
-    tasks.named("preBuild") { dependsOn(buildAll) }
-}
-
 dependencies {
     implementation(project(":core"))
     implementation("androidx.core:core-ktx:1.13.1")
@@ -169,4 +83,20 @@ dependencies {
     implementation("androidx.preference:preference-ktx:1.2.1")
     implementation("androidx.webkit:webkit:1.12.1")
     implementation("com.google.android.material:material:1.12.0")
+
+    // Run on this phone: native screens and their database.
+    implementation(platform("androidx.compose:compose-bom:2024.10.01"))
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.activity:activity-compose:1.9.3")
+    implementation("androidx.navigation:navigation-compose:2.8.3")
+    implementation("androidx.room:room-runtime:2.6.1")
+    implementation("androidx.room:room-ktx:2.6.1")
+    ksp("androidx.room:room-compiler:2.6.1")
+}
+
+ksp {
+    // The schema Room creates is checked in, so a change to it shows in review.
+    arg("room.schemaLocation", "$projectDir/schemas")
 }

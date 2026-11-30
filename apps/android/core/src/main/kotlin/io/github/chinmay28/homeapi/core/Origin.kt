@@ -39,7 +39,7 @@ data class Origin(val scheme: String, val host: String, val port: Int) {
         /** The port homeapi listens on unless told otherwise. */
         const val DEFAULT_PORT = 9999
 
-        /** The full-stack server: on this phone. */
+        /** A server on this machine's loopback interface. */
         fun loopback(port: Int): Origin = Origin("http", "127.0.0.1", port)
 
         /**

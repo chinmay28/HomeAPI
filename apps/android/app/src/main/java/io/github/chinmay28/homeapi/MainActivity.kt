@@ -1,13 +1,10 @@
 package io.github.chinmay28.homeapi
 
-import android.Manifest
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.net.http.SslError
-import android.os.Build
 import android.os.Bundle
 import android.os.Message
 import android.view.View
@@ -30,7 +27,6 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -38,14 +34,15 @@ import androidx.core.view.WindowInsetsControllerCompat
 import io.github.chinmay28.homeapi.core.AcceptTypes
 import io.github.chinmay28.homeapi.core.AppConfig
 import io.github.chinmay28.homeapi.core.AppMode
+import io.github.chinmay28.homeapi.core.ModeSwitch
 import io.github.chinmay28.homeapi.core.Navigation
 import io.github.chinmay28.homeapi.core.NavigationPolicy
 import io.github.chinmay28.homeapi.core.Origin
-import io.github.chinmay28.homeapi.core.ServerState
 
 /**
- * The app: HomeAPI's own web GUI, in a web view, from whichever server the
- * settings name — another machine's, or the one on this phone.
+ * Connect to a server: HomeAPI's own web GUI, in a web view, from the server
+ * the settings name. (Run on this phone is the native app, [NativeActivity];
+ * this screen hands over to it when that is the mode.)
  *
  * Everything HomeAPI does in a browser it does here, because it is the same
  * page: entries, categories, search, bulk delete, the Minion preview, export
@@ -67,7 +64,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var fullscreen: FrameLayout
 
     private var bridge: PageBridge? = null
-    private var unobserve: (() -> Unit)? = null
     private var loaded = false
     private var customView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
@@ -86,15 +82,14 @@ class MainActivity : AppCompatActivity() {
         cb.onReceiveValue(uris)
     }
 
-    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         store = ConfigStore(this)
         config = store.load()
-        if (!config.configured) {
-            startActivity(Intent(this, SetupActivity::class.java))
+        if (config.mode != AppMode.REMOTE) {
+            // First run, or HomeAPI on this phone: not a web view's job.
+            startActivity(ModeShortcuts.open(this, config))
             finish()
             return
         }
@@ -109,6 +104,7 @@ class MainActivity : AppCompatActivity() {
         fullscreen = findViewById(R.id.fullscreen)
         findViewById<View>(R.id.retry).setOnClickListener { retry() }
         findViewById<View>(R.id.settings).setOnClickListener { openSettings() }
+        setUpModeBar()
 
         // The page lays itself out for the screen it is given; the bars and
         // the keyboard are kept out of it here.
@@ -135,82 +131,45 @@ class MainActivity : AppCompatActivity() {
         origin = o
         setUpWebView(o)
 
-        when (config.mode) {
-            AppMode.ON_PHONE -> startOnPhone()
-            else -> load()
-        }
+        load()
+    }
+
+    /**
+     * The strip above the page: which server this is, always in view, and
+     * the one-tap switch to HomeAPI on this phone.
+     */
+    private fun setUpModeBar() {
+        findViewById<TextView>(R.id.mode_label).text = ModeSwitch.label(config)
+        findViewById<View>(R.id.mode_switch).setOnClickListener { ModeShortcuts.switchTo(this, AppMode.ON_PHONE) }
+        findViewById<View>(R.id.mode_settings).setOnClickListener { openSettings() }
     }
 
     override fun onResume() {
         super.onResume()
-        if (!::config.isInitialized || !config.configured) return
+        if (!::config.isInitialized || config.mode != AppMode.REMOTE) return
         val now = store.load()
         if (now == config) return
-        // Back from settings with something changed.
-        val before = config
+        // Back from settings with something changed: another server, or the phone.
         config = now
-        when {
-            now.mode == AppMode.REMOTE && before.mode == AppMode.ON_PHONE -> LocalServer.stop(this)
-            now.mode == AppMode.ON_PHONE && before.serverChanged(now) -> LocalServer.restart(this)
-        }
-        if (now.origin().getOrNull() != origin || now.mode != before.mode) {
-            // The widgets read whichever server the app is set to.
-            EntryWidgetProvider.refreshAll(this)
+        EntryWidgetProvider.refreshAll(this)
+        if (now.mode != AppMode.REMOTE) {
+            startActivity(ModeShortcuts.open(this, now))
+            finish()
+        } else {
             recreate()
         }
     }
 
     override fun onDestroy() {
-        unobserve?.invoke()
         bridge?.close()
         if (::web.isInitialized) {
             (web.parent as? ViewGroup)?.removeView(web)
             web.destroy()
         }
-        // Leaving the app (not turning the phone): the server goes too,
-        // unless it was asked to keep running.
-        if (isFinishing && ::config.isInitialized && config.mode == AppMode.ON_PHONE && !store.load().keepRunning) {
-            LocalServer.stop(this)
-        }
         super.onDestroy()
     }
 
-    // --- HomeAPI on this phone ---
-
-    private fun startOnPhone() {
-        if (!LocalServer.available(this)) {
-            showProblem(getString(R.string.setup_phone_unavailable), null, retry = false)
-            return
-        }
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-        showWaiting(getString(R.string.starting_server))
-        unobserve = LocalServer.observe { s -> runOnUiThread { onServerState(s) } }
-        LocalServer.start(this)
-    }
-
-    private fun onServerState(s: ServerState) {
-        if (isFinishing || isDestroyed) return
-        when (s) {
-            is ServerState.Running -> if (!loaded) load() else hideStatus()
-            is ServerState.Starting -> if (!loaded) showWaiting(getString(R.string.starting_server))
-            is ServerState.Restarting -> showWaiting(getString(R.string.restarting_server))
-            is ServerState.Failed -> showProblem(getString(R.string.server_failed), s.logTail.takeLast(3_000), retry = true)
-            is ServerState.Stopped -> Unit
-        }
-    }
-
-    private fun retry() {
-        if (config.mode == AppMode.ON_PHONE && LocalServer.state !is ServerState.Running) {
-            showWaiting(getString(R.string.starting_server))
-            LocalServer.restart(this)
-        } else {
-            load()
-        }
-    }
+    private fun retry() = load()
 
     // --- the web view ---
 
@@ -236,7 +195,7 @@ class MainActivity : AppCompatActivity() {
         // Says which app and build is asking, in the server's request log.
         web.settings.userAgentString = web.settings.userAgentString + " HomeAPIApp/" + BuildConfig.VERSION_NAME
 
-        bridge = PageBridge(this, o, config.mode ?: AppMode.REMOTE, ::openSettings).also { it.install(web) }
+        bridge = PageBridge(this, o, AppMode.REMOTE, ::openSettings).also { it.install(web) }
 
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =

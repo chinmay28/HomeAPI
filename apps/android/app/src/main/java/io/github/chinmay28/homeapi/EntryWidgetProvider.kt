@@ -8,7 +8,9 @@ import android.content.Context
 import android.content.Intent
 import android.view.View
 import android.widget.RemoteViews
+import io.github.chinmay28.homeapi.core.AppMode
 import io.github.chinmay28.homeapi.core.EntryWidget
+import io.github.chinmay28.homeapi.data.PhoneData
 import io.github.chinmay28.homeapi.core.WidgetContent
 import java.net.HttpURLConnection
 import java.net.URL
@@ -18,10 +20,11 @@ import java.util.concurrent.Executors
 
 /**
  * The home-screen widget: one entry's value, pinned by key — a watchlist, a
- * note, a config value a script keeps current — read from whichever server
- * the app is set to. Tapping it reads it again; Android also refreshes it
- * every half hour (the shortest period a widget may ask for), and the app
- * refreshes every widget when the server on the phone comes up.
+ * note, a config value a script keeps current — read from whichever HomeAPI
+ * the app is set to: the server's, or the phone's own database. Tapping it
+ * reads it again; Android also refreshes it every half hour (the shortest
+ * period a widget may ask for), and the app refreshes every widget when the
+ * mode changes or an entry is saved on the phone.
  *
  * What it asks and how the answer reads is [EntryWidget]; this is the glue.
  */
@@ -84,7 +87,16 @@ class EntryWidgetProvider : AppWidgetProvider() {
         }
 
         private fun fetch(context: Context, key: String): WidgetContent {
-            val origin = ConfigStore(context).load().origin().getOrElse {
+            val config = ConfigStore(context).load()
+            if (config.mode == AppMode.ON_PHONE) {
+                // HomeAPI on this phone: the same lookup, from its own database.
+                return try {
+                    EntryWidget.local(key, PhoneData.api(context).resolve(key))
+                } catch (e: Exception) {
+                    WidgetContent.Problem(key, e.message ?: e.javaClass.simpleName)
+                }
+            }
+            val origin = config.origin().getOrElse {
                 return WidgetContent.Problem(key, context.getString(R.string.widget_not_configured))
             }
             return try {
