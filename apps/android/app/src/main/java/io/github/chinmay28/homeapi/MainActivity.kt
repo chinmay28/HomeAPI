@@ -38,10 +38,13 @@ import androidx.core.view.WindowInsetsControllerCompat
 import io.github.chinmay28.homeapi.core.AcceptTypes
 import io.github.chinmay28.homeapi.core.AppConfig
 import io.github.chinmay28.homeapi.core.AppMode
+import io.github.chinmay28.homeapi.core.ModeChange
+import io.github.chinmay28.homeapi.core.ModeSwitch
 import io.github.chinmay28.homeapi.core.Navigation
 import io.github.chinmay28.homeapi.core.NavigationPolicy
 import io.github.chinmay28.homeapi.core.Origin
 import io.github.chinmay28.homeapi.core.ServerState
+import io.github.chinmay28.homeapi.core.SwitchTarget
 
 /**
  * The app: HomeAPI's own web GUI, in a web view, from whichever server the
@@ -52,6 +55,9 @@ import io.github.chinmay28.homeapi.core.ServerState
  * and import. The app supplies what a browser would have and a web view does
  * not: a file picker for import, Downloads for export, the share sheet, and
  * the phone's browser for links that leave the server.
+ *
+ * A one-line strip above the page says which HomeAPI this is and switches to
+ * the other one in a tap, as the launcher shortcut does ([ModeShortcut]).
  */
 class MainActivity : AppCompatActivity() {
     private lateinit var store: ConfigStore
@@ -65,6 +71,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var statusProgress: ProgressBar
     private lateinit var statusButtons: LinearLayout
     private lateinit var fullscreen: FrameLayout
+    private lateinit var strip: View
+    private lateinit var stripRule: View
 
     private var bridge: PageBridge? = null
     private var unobserve: (() -> Unit)? = null
@@ -99,6 +107,25 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
+        // Long-pressed the icon for the other mode: switch before anything opens.
+        var askForAddress = false
+        ModeShortcut.requested(intent)?.let { target ->
+            setIntent(Intent(this, MainActivity::class.java))
+            when (ModeSwitch.request(target, config, LocalServer.available(this))) {
+                ModeChange.Apply -> {
+                    val next = config.copy(mode = target)
+                    store.save(next)
+                    // A server kept running from before is not this mode's.
+                    if (next.mode == AppMode.REMOTE) LocalServer.stop(this)
+                    config = next
+                    EntryWidgetProvider.refreshAll(this)
+                }
+                ModeChange.NeedsAddress -> askForAddress = true
+                ModeChange.Unavailable -> Toast.makeText(this, R.string.setup_phone_unavailable, Toast.LENGTH_LONG).show()
+                null -> Unit
+            }
+        }
+
         setContentView(R.layout.activity_main)
         web = findViewById(R.id.web)
         statusPanel = findViewById(R.id.status)
@@ -109,6 +136,11 @@ class MainActivity : AppCompatActivity() {
         fullscreen = findViewById(R.id.fullscreen)
         findViewById<View>(R.id.retry).setOnClickListener { retry() }
         findViewById<View>(R.id.settings).setOnClickListener { openSettings() }
+        strip = findViewById(R.id.mode_strip)
+        stripRule = findViewById(R.id.mode_strip_rule)
+        findViewById<View>(R.id.mode_switch).setOnClickListener { switchOnce() }
+        showMode()
+        if (askForAddress) askForServer()
 
         // The page lays itself out for the screen it is given; the bars and
         // the keyboard are kept out of it here.
@@ -141,12 +173,34 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // The launcher shortcut, with the app already open. Saved here and
+        // carried out by onResume, which follows, like a change in Settings.
+        val target = ModeShortcut.requested(intent) ?: return
+        if (!::config.isInitialized) return
+        when (ModeSwitch.request(target, store.load(), LocalServer.available(this))) {
+            ModeChange.Apply -> store.save(store.load().copy(mode = target))
+            ModeChange.NeedsAddress -> askForServer()
+            ModeChange.Unavailable -> Toast.makeText(this, R.string.setup_phone_unavailable, Toast.LENGTH_LONG).show()
+            null -> Unit
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         if (!::config.isInitialized || !config.configured) return
+        applyChanges()
+    }
+
+    /**
+     * Takes up what changed in the settings since this screen read them —
+     * from Settings, the address screen or a switch: the server on the phone
+     * stopped, (re)started, and the page reopened as needed.
+     */
+    private fun applyChanges() {
         val now = store.load()
         if (now == config) return
-        // Back from settings with something changed.
         val before = config
         config = now
         when {
@@ -157,7 +211,45 @@ class MainActivity : AppCompatActivity() {
             // The widgets read whichever server the app is set to.
             EntryWidgetProvider.refreshAll(this)
             recreate()
+        } else {
+            showMode()
         }
+    }
+
+    // --- switching modes in one tap ---
+
+    /** The strip's words and button, and the launcher shortcut, for the mode the app is in. */
+    private fun showMode() {
+        val target = ModeSwitch.target(config, LocalServer.available(this))
+        findViewById<TextView>(R.id.mode_label).text = ModeShortcut.currentLabel(this, config)
+        findViewById<View>(R.id.mode_switch).apply {
+            visibility = if (target == null) View.GONE else View.VISIBLE
+            contentDescription = target?.let { ModeShortcut.targetLabel(this@MainActivity, it) }
+        }
+        ModeShortcut.update(this, config)
+    }
+
+    /**
+     * The strip's Switch: to the other mode, keeping both modes' settings and
+     * data as they are. With no server remembered, the address screen first;
+     * Back from it leaves the app as it was.
+     */
+    private fun switchOnce() {
+        val mode = config.mode ?: return
+        when (ModeSwitch.target(config, LocalServer.available(this))) {
+            SwitchTarget.NewServer -> askForServer()
+            null -> Unit
+            else -> {
+                val target = ModeSwitch.other(mode)
+                if (ModeSwitch.check(target, config, LocalServer.available(this)) != ModeChange.Apply) return
+                store.save(store.load().copy(mode = target))
+                applyChanges()
+            }
+        }
+    }
+
+    private fun askForServer() {
+        startActivity(Intent(this, SetupActivity::class.java).putExtra(SetupActivity.EXTRA_FOR_SERVER, true))
     }
 
     override fun onDestroy() {
@@ -324,6 +416,8 @@ class MainActivity : AppCompatActivity() {
                 customViewCallback = callback
                 fullscreen.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
                 fullscreen.visibility = View.VISIBLE
+                strip.visibility = View.GONE
+                stripRule.visibility = View.GONE
                 WindowInsetsControllerCompat(window, window.decorView).apply {
                     hide(WindowInsetsCompat.Type.systemBars())
                     systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -405,6 +499,8 @@ class MainActivity : AppCompatActivity() {
         val v = customView ?: return
         fullscreen.removeView(v)
         fullscreen.visibility = View.GONE
+        strip.visibility = View.VISIBLE
+        stripRule.visibility = View.VISIBLE
         customView = null
         customViewCallback?.onCustomViewHidden()
         customViewCallback = null

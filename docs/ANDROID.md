@@ -46,6 +46,22 @@ The app asks where HomeAPI is.
 The app's version is in small text under **Continue**. The round badge at the
 bottom is the developer's mark; tap it to see it full screen.
 
+## Switching between the two
+
+A thin strip above the page always says which HomeAPI is open — **On this
+phone**, or **Server:** and the server's name — and its **Switch** goes to the
+other one in a tap. Long-press the app's icon for the same switch, labelled with
+where it goes (**Switch to this phone**, **Switch to pi.local**), beside
+**Settings**.
+
+Switching keeps both sides as they are: the server's address is remembered
+while you use the phone, and the phone's database is untouched while you use a
+server. Switching to the phone starts HomeAPI there; switching away stops it,
+as the setting below does. If no server has been set yet, Switch first asks for
+one (with **Find on this network**); Back from there leaves you on the phone.
+On a phone that cannot run HomeAPI there is nothing to switch to, so the strip
+shows only the server.
+
 ## Settings
 
 The app's settings are behind **App settings** on HomeAPI's Settings page (shown

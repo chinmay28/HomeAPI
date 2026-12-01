@@ -32,6 +32,21 @@ differ in one thing, the origin the web view opens: the configured server, or
 `http://127.0.0.1:<port>`. The bridge, downloads, navigation rules and the
 widget are the same code keyed on that origin.
 
+## Switching in one tap
+
+A one-line strip above the web view (in `activity_main.xml`, never over the
+page, hidden while a video is full screen) shows the current mode — *On this
+phone* or *Server: host* — and a **Switch** action; a dynamic launcher shortcut
+(`ModeShortcut`) offers the same switch beside the static Settings one, labelled
+for the mode it leads to and carrying that mode, so a stale shortcut never flips
+the app back. Where one tap goes from each state, and the labels' server name,
+are `core/ModeSwitch` (`target`, `request`, `serverName`), tested. A switch saves
+the mode and goes through the same path as a change in Settings
+(`MainActivity.applyChanges`: the phone's server started or stopped, the page
+reopened); neither mode's settings or data are touched. With no server address
+remembered, the switch opens `SetupActivity` with only the server card
+(`EXTRA_FOR_SERVER`): Continue switches, Back leaves the phone mode unchanged.
+
 ## The server on the phone
 
 - **The binary.** Gradle's `buildHomeapiServer-arm64-v8a` (before `preBuild`)
@@ -145,13 +160,14 @@ of `frontend/public/dev-badge*.png`.
 ```
 apps/android/
 ├── core/   plain Kotlin, JVM-tested, no Android:
-│           Origin, NavigationPolicy, AppConfig, ModeSwitch, ServerLaunch
+│           Origin, NavigationPolicy, AppConfig, ModeSwitch (+ the one-tap
+│           switch's target), ServerLaunch
 │           (+ MachineName), ServerSupervisor (+ RestartPolicy, StaleServers),
 │           Health, Bridge, Transfers, FileNames, AcceptTypes,
 │           DiscoveryProtocol, EntryWidget, DevFlash
 └── app/    the Android shell: MainActivity, PageBridge + assets/homeapi-bridge.js,
             ServerService + LocalServer, Downloads, Sharing,
-            SaveToDownloadsActivity, SetupActivity, SettingsActivity,
+            SaveToDownloadsActivity, SetupActivity, SettingsActivity, ModeShortcut,
             LanDiscovery, EntryWidgetProvider + EntryWidgetConfigActivity,
             DevBadge, ConfigStore
 ```
