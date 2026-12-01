@@ -12,7 +12,7 @@ manual run) whose version has no section fails. A heading must name the tag
 exactly. Work not yet released goes under `## Unreleased`, which never matches a
 version; rename it to the version when cutting the release.
 
-## v2026.11.27
+## v2026.12.28
 
 - **Android: switch modes in one tap.** A slim strip above the page shows
   which HomeAPI is open (on this phone, or the server's name) with a
