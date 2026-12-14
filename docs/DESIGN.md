@@ -18,7 +18,8 @@ HomeAPI is a lightweight, self-hosted application for storing and retrieving sim
 ### 1.2 Non-Goals
 - Multi-user authentication (single-user system)
 - Real-time collaboration
-- Distributed storage
+- Distributed storage (two instances can be kept the same — §10 — but each is a
+  whole HomeAPI with its own database, not a shard of one)
 
 ## 2. Architecture
 
@@ -116,6 +117,25 @@ If the stored value is a valid JSON object or array it is embedded as-is:
   "value": {"lat": 37.3, "lon": -121.9}
 }
 ```
+
+Syncing (§10) adds one column to `entries` and four tables of its own, all
+additive (`internal/db/sync.go`, `syncSchema`):
+
+```sql
+ALTER TABLE entries ADD COLUMN vv TEXT NOT NULL DEFAULT '{}';  -- version vector, JSON
+
+CREATE TABLE sync_local      (id INTEGER PRIMARY KEY CHECK (id = 1),
+                              instance TEXT NOT NULL,          -- this database's name in every vv
+                              applying INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE sync_tombstones (category, key, vv, deleted_at, PRIMARY KEY (category, key));
+CREATE TABLE sync_conflicts  (category, key, peer, their_live, their_value,
+                              their_updated_at, their_vv, PRIMARY KEY (category, key));
+CREATE TABLE sync_settings   (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+```
+
+`vv` is not part of any API response or of the export. Four triggers on
+`entries` keep it and the tombstones; no Go code that writes entries knows
+about either.
 
 ### 3.4 Constraints
 - `category + key` must be unique (upsert semantics available via import)
@@ -294,6 +314,26 @@ in the schema, no change to existing endpoints. The device contract — bit
 packing, the `X-Minion-*` headers that carry the sleep time, the ETag/304 path —
 is specified in [MINION3_DISPLAY.md](MINION3_DISPLAY.md).
 
+### 4.6 Sync
+
+| Method | Path | |
+|--------|------|-|
+| `GET` | `/api/sync` | status: `peer`, `peer_name`, `last_sync_at`, `last_error`, `conflicts[]` |
+| `PUT` | `/api/sync/peer` | pair; body `{"address"}`; answers the status once a first exchange worked |
+| `DELETE` | `/api/sync/peer` | unpair |
+| `POST` | `/api/sync/run` | exchange now |
+| `POST` | `/api/sync/resolve` | body `{"category","key","keep":"mine"\|"theirs"}` |
+| `POST` | `/api/sync/exchange` | the other instance's call: `{format, name, state}` in, the same out |
+
+Every one but the last answers with the status, so the page shows the result
+of an action without a second request. A conflict is
+`{category, key, mine, theirs}` with each side `{value, updated_at}` or `null`
+where that side deleted the entry. Errors use the usual `{error, code}` body:
+400 for a request that cannot be read, 404 for a conflict already settled, 409
+where the two cannot sync as they are (`SYNC_NO_PEER`, `SYNC_SELF`,
+`SYNC_FORMAT`), 502 where the other could not be reached or refused
+(`SYNC_FAILED`), 503 on a server built without the service. See §10.
+
 ## 5. Frontend Design
 
 ### 5.1 Pages
@@ -301,7 +341,15 @@ is specified in [MINION3_DISPLAY.md](MINION3_DISPLAY.md).
 1. **Dashboard** (`/`): user-selected featured stats over the category list
 2. **Entries List** (`/entries`): Filterable, searchable table of entries
 3. **Entry Detail** (`/entries/:id`): View/edit a single entry
-4. **Settings** (`/settings`): appearance, import and export
+4. **Settings** (`/settings`): appearance, sync, import and export
+
+Sync has one card in Settings (`components/SyncCard.js`): the pairing form, or
+who this instance is paired with and how the last call went, with a card above
+it for each conflict showing the two copies side by side. While any conflict
+waits, `SyncPrompt` puts a notice linking there at the top of every other page —
+the question is for whoever opens HomeAPI next. Both poll `GET /api/sync` and
+render nothing when it cannot be read, so the page is unchanged against a server
+from before syncing. The words live in `src/sync.js` as pure functions.
 
 The dashboard's featured stats are ids in `localStorage`: the four data-free
 ones (`total`, `categories`, `server`, `largest`), `category:<name>` for a
@@ -462,7 +510,28 @@ Database is created automatically on first run.
 - **Category management**: Create entries in multiple categories, verify filtering
 - Location: `tests/e2e/`
 
+### 7.4 Sync
+- **The verdicts** (`internal/db/syncdecide_test.go`): every combination of
+  what this side holds and what the other sent, as a table, with no database —
+  plus a symmetry check that two sides never both take the other's copy and
+  never disagree about whether to ask.
+- **The store** (`internal/db/sync_test.go`): every write path counted by the
+  triggers; two and three in-memory stores exchanging states through
+  divergence, conflict, each resolution from each side, and convergence; that
+  an idle or conflicted pair writes nothing; upgrades from a database written
+  before syncing.
+- **The carrying** (`internal/peersync`): pairing, a peer that is down and
+  comes back, the loop and the kick, every way a pairing can fail.
+- **Two real servers** (`tests/e2e/sync_test.go`): file databases and HTTP
+  servers that are stopped and restarted on the same address, driven only
+  through the public API.
+
 ## 8. Security Considerations
+
+- The sync endpoints are part of the same unauthenticated API: whoever can
+  reach an instance can pair with it and so read and change its entries — which
+  they could already do through `/api/entries`. Syncing adds one outbound
+  connection, to the address a person entered in Settings, and no listener.
 
 - No authentication by default (designed for local/trusted network use)
 - SQL injection prevented by parameterized queries
@@ -491,3 +560,134 @@ Backward compatibility with existing data and clients is a hard requirement.
 - The `{"data": "..."}` wrapper for plain-text values is part of the public API
   contract. Scripts that parse `response.value.data` must not break.
 - JSON object/array values embedded directly are also part of the contract.
+
+### 9.4 Sync
+- The sync schema is added in place by `migrateSync`, every statement of which
+  can be run again. Existing rows are given a first version and are otherwise
+  untouched — timestamps included, which `driver_compat_test.go` keeps pinning.
+- A database that has been opened by a build with syncing still works with the
+  build before it: the old build ignores the new column and tables, and the
+  triggers (which live in the database) go on counting its writes.
+- Entry responses, the export and the import are unchanged; nothing of the
+  sync's is an entry.
+- The exchange carries `format`. Two instances that disagree refuse to sync
+  (409) rather than guess, so a future change to what crosses can be made
+  safely by raising it.
+
+## 10. Syncing two instances
+
+Two HomeAPIs can be kept holding the same entries. Each stays a whole HomeAPI:
+its own database, no dependence on the other being up.
+
+### 10.1 Shape
+
+```
+        instance A                               instance B
+  ┌───────────────────┐   POST /api/sync/exchange  ┌───────────────────┐
+  │ peersync.Service  │ ─────── A's state ───────► │ peersync.Service  │
+  │  (loop, 30 s)     │ ◄────── B's state ──────── │  (answers only)   │
+  └────────┬──────────┘                            └────────┬──────────┘
+     ExportSync / ApplySync                          ApplySync / ExportSync
+  ┌────────▼──────────┐                            ┌────────▼──────────┐
+  │ internal/db       │                            │ internal/db       │
+  │ decide() + SQLite │                            │ decide() + SQLite │
+  └───────────────────┘                            └───────────────────┘
+```
+
+- **Carrying** (`internal/peersync`). One side is given the other's address and
+  calls it every 30 seconds, and at once after a conflict is settled on it. An
+  exchange is one request: the caller sends everything it shares, the callee
+  folds that in and answers with everything *it* shares (which by then includes
+  what it just took), and the caller folds that in. Whole states, not deltas:
+  a HomeAPI holds at most a few thousand small entries, and a whole state makes
+  an exchange idempotent and losable — a failed one is just repeated, which is
+  all "catching up after being down" needs to be. The called side has nothing
+  configured, so an instance bound to loopback (the phone's default) can still
+  be the calling half of a pair.
+- **Deciding** (`internal/db`). `ExportSync` reads the shared state;
+  `ApplySync` folds one in, all or nothing; `decide` (`syncdecide.go`) is the
+  rule for one entry and reads nothing but its two arguments.
+
+### 10.2 Identity, versions, deletions
+
+An entry is the same entry on two instances when **category and key** match.
+IDs are local autoincrements and never cross. This is deliberately the natural
+key rather than a hidden uid per row: scripts commonly delete a key and create
+it again, or create the same key on two machines, and with a uid each of those
+is two different records that happen to share a name — which then have to be
+reconciled by name anyway, with cases where a newer value is mistaken for an
+older record. With the natural key those are simply the same entry. The price
+is that a rename (or a category move) is a deletion plus a creation rather
+than an edit.
+
+Each entry carries a **version vector** — per instance, how many changes it has
+made to that entry. One copy is newer than another when it has seen everything
+the other has and more; if each has seen something the other has not, they are
+concurrent, which a timestamp or a single counter could not tell from "newer".
+A deletion leaves a **tombstone** carrying the version it happened at, so
+"deleted over there" can be told from "never seen here"; an entry created again
+under a deleted name continues from the tombstone's version, so it is newer
+than the deletion.
+
+Versions and tombstones are kept by four **triggers** on `entries` (insert,
+value change, rename, delete), so every path that writes an entry is counted:
+the handlers, an import, a bulk delete, a row edited with `sqlite3`, a build
+that predates syncing. What a sync itself writes is the other side's change,
+already counted there; it runs with `sync_local.applying = 1`, set and cleared
+inside the one transaction, and the triggers stand down while it is set.
+
+### 10.3 The verdict
+
+For each entry the other side sent (live or as a tombstone), against what this
+side holds:
+
+| theirs vs mine | outcome |
+|---|---|
+| not held here | take it (insert, or remember the tombstone) |
+| theirs newer | take it: update, insert again, or delete here |
+| theirs older or equal | nothing |
+| concurrent, same outcome (same value, or deleted on both) | agree: merge the versions |
+| concurrent, different outcome | **conflict** |
+
+A conflict changes nothing in `entries`. The other side's copy is stored in
+`sync_conflicts`, both instances list the pair, and everything else syncs
+around it. The list for a peer is recomputed on every exchange with it, so a
+conflict that stops being one (settled on the other side; the two edited into
+agreement) disappears by itself. `ResolveSyncConflict` keeps one copy at a
+version that has seen both **plus one change of its own** — so the choice
+reaches the other instance as an ordinary newer version, and if the two sides
+were settled in opposite ways before they next spoke, that is concurrent again
+and asked again, instead of each silently keeping its own.
+
+`ApplySync` first plans with nothing locked and returns without writing when
+there is nothing to do, so an idle pair — or one sitting on an unanswered
+conflict — costs two reads per half minute and no writes (kind to an SD card).
+When there is something to do it re-plans inside a transaction whose first
+statement takes the write lock.
+
+### 10.4 What stays per instance
+
+- IDs; the instance name; the peer; tombstones and conflicts (the `sync_*`
+  tables). None of it is an entry.
+- `minion3-prev-quotes` and `minion3-last-seen` (`db.IsLocalKey`). They are
+  written by a `frame.bin` request and describe one panel's visits to one
+  server; shared, two instances would trade device telemetry, and a panel
+  that reached both would raise a conflict at every wake. The entries a
+  person or a fetcher writes — `minion-params`, `minion-quotes`, `minion-sum`
+  — are shared like any other.
+- UI preferences, which were already per browser.
+
+### 10.5 Limits, stated
+
+- Built for two. An instance that several others call converges too (versions
+  are per instance, conflicts are kept per peer), but nothing schedules the
+  calls so that all are equally current.
+- Tombstones are kept indefinitely. One is a few dozen bytes.
+- A conflict is over a whole value; there is no field-level merge of JSON.
+- An instance must not be cloned by copying its database file while paired:
+  the copy has the same instance name and the two refuse each other (`409
+  SYNC_SELF`). Export and import instead.
+- No authentication (§8). `https://user:password@host` reaches a peer behind a
+  proxy that wants Basic auth.
+- On Android the server cannot resolve names, so a phone that does the calling
+  needs the other's IP address (`internal/hostenv` has no DNS piece yet).

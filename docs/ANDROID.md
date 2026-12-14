@@ -117,6 +117,13 @@ closed.
 - **When the phone sleeps**, Android may slow the server down even with *Keep
   running* on. A phone on a charger serves best.
 
+- **Syncing with another HomeAPI** (*Settings › Sync with another HomeAPI* in
+  the page, see the user guide) works from the phone: give it the other
+  HomeAPI's **IP address** — the server on the phone cannot look up names like
+  `pi.local` — and the phone does the calling whenever it is running, catching
+  up on whatever happened while it was not. To have another HomeAPI call the
+  phone instead, turn on **Serve other devices on this network**.
+
 ## Thin client: what to know
 
 - **HTTPS with a private certificate.** If your server's certificate is from
@@ -127,6 +134,8 @@ closed.
 - **Can't reach the server?** The app says so, with **Retry** and **App
   settings**. Check the phone is on the same network, or on your VPN.
 - Links that leave the server open in the phone's browser.
+- The page's sync settings are the server's: pairing from here pairs the
+  server you are connected to, not the phone.
 
 ## Troubleshooting
 

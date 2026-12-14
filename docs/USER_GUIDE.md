@@ -6,8 +6,9 @@
 3. [Using the REST API](#using-the-rest-api)
 4. [Working with JSON Values](#working-with-json-values)
 5. [Import and Export](#import-and-export)
-6. [Configuration](#configuration)
-7. [Examples](#examples)
+6. [Syncing Two HomeAPIs](#syncing-two-homeapis)
+7. [Configuration](#configuration)
+8. [Examples](#examples)
 
 ## Getting Started
 
@@ -431,6 +432,96 @@ The export file is a JSON object with this structure:
 
 Note: the `value` field in the export file is the **raw stored string**, not the
 JSON-wrapped form used by the regular API endpoints.
+
+## Syncing Two HomeAPIs
+
+If you run HomeAPI in two places — a Pi and a phone, a NAS and a laptop — they
+can keep the same entries, without either depending on the other.
+
+### Setting it up
+
+On **either** one, open **Settings → Sync with another HomeAPI**, type the
+other's address and press **Sync with it**. A name or an IP address will do;
+the port is 9999 unless you add one (`192.168.1.5:8080`), and `https://…` works
+too. The card answers once a first sync has actually worked, or tells you why
+it did not (nobody at that address, something that is not a HomeAPI, a HomeAPI
+too old to sync).
+
+Only the one you set calls; the other needs nothing set and its card reads
+*"Last synced with … It calls this one, so there is nothing to set here."*
+From then on the two sync every half minute. **Sync now** does it at once, and
+**Stop syncing…** ends it — both keep everything they hold.
+
+### When one is off
+
+Nothing changes for the one that is on: it reads and writes as always, and its
+card shows why the last call failed. When the other comes back, the next sync
+carries everything across in both directions — new entries, edits and
+deletions alike.
+
+### When both changed the same entry
+
+If the same entry was changed on both while they were out of touch (or changed
+on one and deleted on the other, or created on each with different values),
+HomeAPI does not pick a winner. Both keep their own copy, and both show:
+
+- a notice at the top of the Dashboard and Entries pages — *"An entry was
+  changed here and on pi while they were apart. Choose which to keep"*;
+- in Settings, a card per entry with the two values side by side and two
+  buttons: **Keep this one's** and **Keep pi's** (or **Delete it** / **Keep it
+  deleted** where one side removed the entry).
+
+Answer on either HomeAPI; the other follows at the next sync. Everything that
+did not collide syncs in the meantime.
+
+### What does and does not sync
+
+Entries do: category, key, value, created and updated times. Two entries are
+the same entry when category and key match — numeric IDs differ between the
+two, so use keys (`/api/entries/thermostat`) in scripts that talk to both.
+
+These stay where they are: the sync settings themselves, the theme and
+dashboard preferences (they are per browser), and the Minion 3 display's
+`minion3-prev-quotes` and `minion3-last-seen` entries, which record a panel's
+visits to one particular server.
+
+### From a script
+
+```bash
+# Pair (answers with the status once a first sync has worked)
+curl -X PUT http://localhost:9999/api/sync/peer -d '{"address": "192.168.1.5"}'
+
+# Where it stands
+curl http://localhost:9999/api/sync
+# {"peer":"http://192.168.1.5:9999","peer_name":"pi","last_sync_at":"…",
+#  "last_error":"","conflicts":[{"category":"config","key":"thermostat",
+#  "mine":{"value":"72","updated_at":"…"},"theirs":{"value":"68","updated_at":"…"}}]}
+
+# Sync now
+curl -X POST http://localhost:9999/api/sync/run
+
+# Settle a conflict: keep "mine" or "theirs"
+curl -X POST http://localhost:9999/api/sync/resolve \
+  -d '{"category": "config", "key": "thermostat", "keep": "theirs"}'
+
+# Stop syncing
+curl -X DELETE http://localhost:9999/api/sync/peer
+```
+
+In a conflict, `mine` or `theirs` is `null` where that side deleted the entry.
+
+### Good to know
+
+- HomeAPI has no sign-in: anything that can reach it can pair with it, exactly
+  as anything that can reach it can already read and write its entries. If one
+  is behind a proxy with a password, use `https://user:password@host` as the
+  address.
+- A HomeAPI bound to `127.0.0.1` (the Android app's default when it runs the
+  server on the phone) can still be half of a pair — set the sync on it, so it
+  does the calling.
+- Importing a backup on one is an ordinary set of changes and syncs to the
+  other. An import in *replace* mode that overwrites entries the other side has
+  also changed will raise conflicts, as any edit would.
 
 ## Configuration
 

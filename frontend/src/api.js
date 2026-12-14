@@ -178,3 +178,37 @@ export function importData(data) {
 export function healthCheck() {
   return request('/health');
 }
+
+// ── Syncing with another HomeAPI ────────────────────────────────────────────
+// Every call resolves to the sync status:
+//   { peer, peer_name, last_sync_at, last_error, conflicts: [{category, key, mine, theirs}] }
+// where mine/theirs are { value, updated_at }, or null where that side deleted
+// the entry.
+
+// Where syncing stands, and what is waiting to be settled.
+export function getSyncStatus() {
+  return request('/sync');
+}
+
+// Point this HomeAPI at another. Resolves once a first sync has worked.
+export function pairSync(address) {
+  return request('/sync/peer', { method: 'PUT', body: JSON.stringify({ address }) });
+}
+
+// Stop calling the other one. Nothing either holds is removed.
+export function unpairSync() {
+  return request('/sync/peer', { method: 'DELETE' });
+}
+
+export function syncNow() {
+  return request('/sync/run', { method: 'POST' });
+}
+
+// Settle a conflict by keeping this HomeAPI's copy ('mine') or the other's
+// ('theirs').
+export function resolveSyncConflict(conflict, keep) {
+  return request('/sync/resolve', {
+    method: 'POST',
+    body: JSON.stringify({ category: conflict.category, key: conflict.key, keep }),
+  });
+}

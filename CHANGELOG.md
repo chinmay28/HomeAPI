@@ -12,6 +12,33 @@ manual run) whose version has no section fails. A heading must name the tag
 exactly. Work not yet released goes under `## Unreleased`, which never matches a
 version; rename it to the version when cutting the release.
 
+## Unreleased
+
+### Sync
+
+- **Two HomeAPIs can be kept the same.** Settings has a new *Sync with another
+  HomeAPI*: give either one the other's address and both end up with the same
+  entries, and stay that way. Each keeps working by itself while the other is
+  off and catches up when it is back — edits, new entries and deletions, in
+  both directions.
+- **A change made on both is asked about.** If the same entry was changed on
+  both before they next spoke — or changed on one and deleted on the other, or
+  created on each with different values — nothing is overwritten: both show the
+  two versions side by side, in Settings and as a notice on every other page,
+  until you choose one, on either. Everything else syncs in the meantime.
+- It works the same in the browser and in the Android app, with the server
+  elsewhere or on the phone. A phone running HomeAPI for itself alone can be
+  one of a pair (it does the calling; give it the other's IP address).
+- From scripts: `GET /api/sync`, `PUT`/`DELETE /api/sync/peer`,
+  `POST /api/sync/run`, `POST /api/sync/resolve`.
+- Entries are matched by category and key; numeric IDs stay each server's own.
+  The peer setting and the sync's own records are not entries and never appear
+  in `/api/entries` or an export, and the Minion 3 display's
+  `minion3-prev-quotes` / `minion3-last-seen` stay with the server the panel
+  talks to. Existing databases are upgraded in place the first time they are
+  opened; nothing about existing entries, the API or the export format
+  changes. See *Syncing two HomeAPIs* in the README.
+
 ## v2026.12.28
 
 - **Android: switch modes in one tap.** A slim strip above the page shows

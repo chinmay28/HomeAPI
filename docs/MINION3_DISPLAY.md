@@ -99,6 +99,10 @@ All reads are by key through the existing store; nothing new in the database.
 | `minion3-prev-quotes` | `minion3` | **this feature**, on each device wake where the quotes changed | the previous `minion-quotes` snapshot; used for the change pills |
 | `minion3-last-seen` | `minion3` | **this feature** (2.3) | device telemetry |
 
+Where two HomeAPIs sync (README, "Syncing two HomeAPIs"), `minion-quotes`, `minion-sum` and
+`minion-params` are shared like any entry; `minion3-prev-quotes` and `minion3-last-seen` are not — they
+record this panel's visits to this server, and each server keeps its own.
+
 The bitmap is a pure function of `minion-params`, `minion-quotes`, the entry named by `sum.key`,
 the previous-quotes snapshot, the device's wake counter, and the clock. Nothing else influences a pixel.
 

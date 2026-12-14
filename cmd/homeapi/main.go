@@ -5,13 +5,16 @@ import (
 	"io/fs"
 	"log"
 	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/chinmay28/homeapi/internal/api"
 	"github.com/chinmay28/homeapi/internal/db"
 	"github.com/chinmay28/homeapi/internal/hostenv"
+	"github.com/chinmay28/homeapi/internal/peersync"
 	"github.com/chinmay28/homeapi/internal/serve"
 	"github.com/chinmay28/homeapi/internal/version"
 	"github.com/spf13/cobra"
@@ -47,6 +50,22 @@ func main() {
 
 			handler := api.NewHandler(store)
 
+			ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+			defer stop()
+
+			// Another HomeAPI this one keeps the same entries as, if it has
+			// been given one in Settings; with none, this only answers one
+			// that calls.
+			handler.Sync = &peersync.Service{
+				Store: store, Name: cfg.Name, Logf: log.Printf,
+				Client: &http.Client{Timeout: time.Minute},
+			}
+			syncDone := make(chan struct{})
+			go func() {
+				defer close(syncDone)
+				handler.Sync.Run(ctx)
+			}()
+
 			var frontendFS fs.FS
 			frontendFS = getEmbeddedFrontend()
 
@@ -61,9 +80,11 @@ func main() {
 
 			// SIGTERM (systemd, the Android app) and Ctrl-C stop accepting,
 			// let running requests finish, then close the database.
-			ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
-			defer stop()
 			err = serve.Run(ctx, cfg, ln, router, version.String, log.Printf)
+			// The sync loop is told to stop by the same signal; wait for a
+			// call it is in the middle of before the database goes.
+			stop()
+			<-syncDone
 			store.Close()
 			if err != nil {
 				log.Fatalf("Server failed: %v", err)

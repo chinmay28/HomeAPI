@@ -12,6 +12,7 @@ import (
 
 	"github.com/chinmay28/homeapi/internal/db"
 	"github.com/chinmay28/homeapi/internal/models"
+	"github.com/chinmay28/homeapi/internal/peersync"
 	"github.com/chinmay28/homeapi/internal/version"
 )
 
@@ -25,6 +26,9 @@ var Version = version.String()
 // Handler holds the API handlers and their dependencies.
 type Handler struct {
 	store *db.Store
+	// Sync keeps this HomeAPI and another holding the same entries; nil
+	// turns the /api/sync endpoints off (they answer 503).
+	Sync *peersync.Service
 }
 
 // NewHandler creates a new Handler with the given store.
