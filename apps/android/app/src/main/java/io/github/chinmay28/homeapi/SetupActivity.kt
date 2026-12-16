@@ -15,7 +15,6 @@ import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import io.github.chinmay28.homeapi.core.AppMode
 import io.github.chinmay28.homeapi.core.DiscoveryProtocol
-import io.github.chinmay28.homeapi.core.Origin
 import kotlin.concurrent.thread
 
 /**
@@ -66,7 +65,7 @@ class SetupActivity : AppCompatActivity() {
 
         val store = ConfigStore(this)
         val existing = store.load()
-        address.setText(existing.serverAddress)
+        address.setText(existing.servers.active?.origin?.toString().orEmpty())
 
         val forServer = intent.getBooleanExtra(EXTRA_FOR_SERVER, false)
         val canRunHere = LocalServer.available(this)
@@ -87,11 +86,13 @@ class SetupActivity : AppCompatActivity() {
             val m = mode ?: return@setOnClickListener
             var c = store.load().copy(mode = m)
             if (m == AppMode.REMOTE) {
-                val o = Origin.parse(address.text.toString()).getOrElse {
+                // The list's entry with this address, or a new one at its end;
+                // either way the server in use. More are added in Settings.
+                val list = c.servers.useOrAdd(address.text.toString()).getOrElse {
                     addressLayout.error = it.message
                     return@setOnClickListener
                 }
-                c = c.copy(serverAddress = o.toString())
+                c = c.copy(servers = list)
             }
             store.save(c)
             EntryWidgetProvider.refreshAll(this)

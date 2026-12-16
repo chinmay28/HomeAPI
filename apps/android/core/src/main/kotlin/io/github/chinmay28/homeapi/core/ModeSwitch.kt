@@ -9,7 +9,7 @@ sealed interface ModeChange {
     data object Unavailable : ModeChange
 
     /**
-     * Thin client with no usable server address yet. In Settings the mode is
+     * Thin client with no server in the list yet. In Settings the mode is
      * still saved — the other mode's settings are kept either way — and the
      * address asked for there; the one-tap switch instead opens the address
      * screen and changes nothing until an address is given.
@@ -22,7 +22,7 @@ sealed interface SwitchTarget {
     /** HomeAPI on this phone. */
     data object Phone : SwitchTarget
 
-    /** The server the app last connected to, remembered in the settings. */
+    /** The server in use when the app last connected to one: the remembered list's active entry. */
     data class Server(val origin: Origin) : SwitchTarget
 
     /** No server remembered yet: the address screen, then that server. */
@@ -37,7 +37,7 @@ sealed interface SwitchTarget {
 object ModeSwitch {
     fun check(target: AppMode, config: AppConfig, canRunHere: Boolean): ModeChange = when (target) {
         AppMode.ON_PHONE -> if (canRunHere) ModeChange.Apply else ModeChange.Unavailable
-        AppMode.REMOTE -> if (Origin.parse(config.serverAddress).isSuccess) ModeChange.Apply else ModeChange.NeedsAddress
+        AppMode.REMOTE -> if (config.servers.active != null) ModeChange.Apply else ModeChange.NeedsAddress
     }
 
     fun other(mode: AppMode): AppMode = if (mode == AppMode.REMOTE) AppMode.ON_PHONE else AppMode.REMOTE
@@ -50,10 +50,7 @@ object ModeSwitch {
     fun target(config: AppConfig, canRunHere: Boolean): SwitchTarget? = when (config.mode) {
         null -> null
         AppMode.REMOTE -> if (canRunHere) SwitchTarget.Phone else null
-        AppMode.ON_PHONE -> Origin.parse(config.serverAddress).fold(
-            onSuccess = { SwitchTarget.Server(it) },
-            onFailure = { SwitchTarget.NewServer },
-        )
+        AppMode.ON_PHONE -> config.servers.active?.let { SwitchTarget.Server(it.origin) } ?: SwitchTarget.NewServer
     }
 
     /**

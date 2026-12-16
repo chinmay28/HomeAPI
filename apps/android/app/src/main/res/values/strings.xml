@@ -47,6 +47,8 @@
     <!-- Notifications -->
     <string name="channel_server">HomeAPI on this phone</string>
     <string name="channel_downloads">Downloads</string>
+    <string name="channel_failover">Server failover</string>
+    <string name="channel_failover_description">When the app switches to another of your servers because the one in use stopped answering.</string>
     <string name="notify_server_running">HomeAPI is running on this phone</string>
     <string name="notify_server_local">Only this phone can reach it.</string>
     <string name="notify_server_shared">Scripts and browsers on this network can use http://%1$s:%2$d</string>
@@ -59,8 +61,12 @@
     <string name="pref_mode_summary_remote">Thin client: HomeAPI runs on another machine and this phone opens it. Turn on to run it here.</string>
     <string name="pref_cat_remote">Server on another machine</string>
     <string name="pref_address">Server address</string>
-    <string name="pref_find">Find servers on this network</string>
-    <string name="pref_find_summary">Lists the HomeAPI servers that answer on this Wi-Fi.</string>
+    <string name="pref_servers">Servers</string>
+    <string name="pref_servers_none">None yet. Tap to add one.</string>
+    <plurals name="pref_servers_many">
+        <item quantity="one">Using %1$s · %2$d server</item>
+        <item quantity="other">Using %1$s · %2$d servers, failing over in list order</item>
+    </plurals>
     <string name="pref_cat_phone">HomeAPI on this phone</string>
     <string name="pref_port">Port</string>
     <string name="pref_share">Serve other devices on this network</string>
@@ -112,4 +118,34 @@
     <string name="strip_switch_to_new_server">Connect to a server</string>
     <string name="shortcut_phone_short">This phone</string>
     <string name="shortcut_new_server_short">A server</string>
+
+    <!-- Connect to a server: the list, and failover between its entries. -->
+    <string name="servers_title">Servers</string>
+    <string name="servers_intro">The app opens the server marked “in use”. If it stops answering, the app switches to the next one in this list that does, and tells you. It does not switch back by itself: tap a server to go back to it.</string>
+    <string name="servers_empty">No servers yet.</string>
+    <string name="servers_add">Add a server</string>
+    <string name="servers_edit">Edit</string>
+    <string name="servers_use">Use now</string>
+    <string name="servers_move_up">Move up</string>
+    <string name="servers_move_down">Move down</string>
+    <string name="servers_remove">Remove</string>
+    <string name="servers_in_use">in use</string>
+    <string name="servers_entry">%1$d. %2$s</string>
+    <string name="servers_name_hint">Name (optional), e.g. Kitchen Pi</string>
+    <string name="servers_save">Save</string>
+    <string name="servers_last">The app needs at least one server to connect to. To stop using servers, turn on “Run HomeAPI on this phone” in the app\'s settings.</string>
+    <string name="servers_found_title">Add a server found on this network</string>
+    <string name="failover_permission_why">With two servers, the app can switch to the other when one stops answering. Allow notifications so it can tell you when it does.</string>
+    <string name="failover_permission_allow">Allow</string>
+    <string name="failover_permission_not_now">Not now</string>
+    <string name="failover_notification_title">Switched servers</string>
+    <string name="failover_switched">Couldn\'t reach %1$s — switched to %2$s</string>
+    <string name="failover_none">Couldn\'t reach %1$s — no other server answers</string>
+    <string name="failover_none_detail">None of the servers in the list answers. The app keeps trying all of them and opens the first that does.</string>
+    <string name="failover_history">Failover history</string>
+    <string name="failover_history_clear">Clear</string>
+    <string name="failover_history_empty">No automatic switches yet. The last 20 are kept here.</string>
+    <string name="failover_history_switched">Switched from %1$s to %2$s</string>
+    <string name="failover_history_none">No server answered; was using %1$s</string>
+    <string name="failover_history_reason">Reason: %1$s</string>
 </resources>

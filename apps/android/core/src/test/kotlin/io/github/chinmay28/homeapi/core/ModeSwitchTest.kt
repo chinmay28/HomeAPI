@@ -5,8 +5,8 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ModeSwitchTest {
-    private val withServer = AppConfig(mode = AppMode.ON_PHONE, serverAddress = "pi.local")
-    private val noServer = AppConfig(mode = AppMode.ON_PHONE, serverAddress = "")
+    private val withServer = AppConfig(mode = AppMode.ON_PHONE, servers = ServerList.migrate("pi.local"))
+    private val noServer = AppConfig(mode = AppMode.ON_PHONE, servers = ServerList.EMPTY)
 
     @Test
     fun onPhoneNeedsAServerInTheBuild() {
@@ -24,7 +24,8 @@ class ModeSwitchTest {
     @Test
     fun remoteWithoutAnAddressAsksForOne() {
         assertEquals(ModeChange.NeedsAddress, ModeSwitch.check(AppMode.REMOTE, noServer, canRunHere = true))
-        assertEquals(ModeChange.NeedsAddress, ModeSwitch.check(AppMode.REMOTE, noServer.copy(serverAddress = "   "), canRunHere = true))
+        // An address that was blank when the app kept one is no list at all.
+        assertEquals(ModeChange.NeedsAddress, ModeSwitch.check(AppMode.REMOTE, noServer.copy(servers = ServerList.migrate("   ")), canRunHere = true))
     }
 
     @Test
@@ -44,7 +45,39 @@ class ModeSwitchTest {
     @Test
     fun fromThePhoneWithNoServerOneTapAsksForAnAddress() {
         assertEquals(SwitchTarget.NewServer, ModeSwitch.target(noServer, canRunHere = true))
-        assertEquals(SwitchTarget.NewServer, ModeSwitch.target(noServer.copy(serverAddress = "ftp://x"), canRunHere = true))
+        assertEquals(SwitchTarget.NewServer, ModeSwitch.target(noServer.copy(servers = ServerList.migrate("ftp://x")), canRunHere = true))
+    }
+
+    @Test
+    fun fromThePhoneOneTapGoesToTheServerInUseOfTheList() {
+        val list = ServerList.migrate("pi.local").add("nas.local").getOrThrow().use(1)
+        assertEquals(
+            SwitchTarget.Server(Origin("http", "nas.local", 9999)),
+            ModeSwitch.target(withServer.copy(servers = list), canRunHere = true),
+        )
+    }
+
+    @Test
+    fun anUpgradedSingleAddressIsTheRememberedServer() {
+        // What the version before the list saved: one address, no list.
+        val upgraded = ServerList.restore(json = null, legacyAddress = "http://pi.local:9999")
+        val c = AppConfig(mode = AppMode.ON_PHONE, servers = upgraded)
+        assertEquals(SwitchTarget.Server(Origin("http", "pi.local", 9999)), ModeSwitch.target(c, canRunHere = true))
+        assertEquals(ModeChange.Apply, ModeSwitch.request(AppMode.REMOTE, c, canRunHere = true))
+        // No address saved before: still nowhere to go but the address screen.
+        val none = c.copy(servers = ServerList.restore(json = null, legacyAddress = null))
+        assertEquals(SwitchTarget.NewServer, ModeSwitch.target(none, canRunHere = true))
+        assertEquals(ModeChange.NeedsAddress, ModeSwitch.request(AppMode.REMOTE, none, canRunHere = true))
+    }
+
+    @Test
+    fun switchingSavesTheModeAndKeepsTheList() {
+        val list = ServerList.migrate("pi.local").add("nas.local").getOrThrow().use(1)
+        val phone = withServer.copy(servers = list)
+        assertEquals(ModeChange.Apply, ModeSwitch.check(AppMode.REMOTE, phone, canRunHere = true))
+        val remote = phone.copy(mode = ModeSwitch.other(AppMode.ON_PHONE))
+        assertEquals(list, remote.servers)
+        assertEquals("http://nas.local:9999", remote.origin().getOrThrow().toString())
     }
 
     @Test

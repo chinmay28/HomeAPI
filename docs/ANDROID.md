@@ -54,8 +54,8 @@ other one in a tap. Long-press the app's icon for the same switch, labelled with
 where it goes (**Switch to this phone**, **Switch to pi.local**), beside
 **Settings**.
 
-Switching keeps both sides as they are: the server's address is remembered
-while you use the phone, and the phone's database is untouched while you use a
+Switching keeps both sides as they are: the list of servers, and which one is
+in use, is remembered while you use the phone, and the phone's database is untouched while you use a
 server. Switching to the phone starts HomeAPI there; switching away stops it,
 as the setting below does. If no server has been set yet, Switch first asks for
 one (with **Find on this network**); Back from there leaves you on the phone.
@@ -71,7 +71,7 @@ whatever the server offers.
 | Setting | Mode | What it does |
 |---|---|---|
 | Run HomeAPI on this phone | both | Full stack when on, thin client when off. If no server address is set yet, the app asks for one as you switch. Each mode keeps its own settings. |
-| Server address, Find servers | thin client | Which server the app opens. |
+| Servers | thin client | The servers the app can open, in the order it fails over, and which one is in use — see [More than one server](#more-than-one-server-and-failover). |
 | Serve other devices on this network | full stack | Off: only this phone can reach the API. On: the server listens on every interface, so `curl http://<phone's address>:9999/api/entries` works from a laptop, a script or a Minion display on the same Wi-Fi, and other HomeAPI apps can find the phone. HomeAPI has no password and plain HTTP is not encrypted — turn this on only on a network you trust, as with any HomeAPI server. |
 | Keep running when the app is closed | full stack | Off: HomeAPI stops when you leave the app. On: it keeps serving other devices and the widget; a notification says it is running and has a **Stop** button. |
 | Name on the network | full stack | What other HomeAPI apps list this phone as. The phone's own name unless you change it. |
@@ -91,6 +91,45 @@ database; switching back opens it again.
 
 Moving data between the phone and a server is an export on one and an import on
 the other; the format is the same everywhere.
+
+## More than one server, and failover
+
+*App settings › Servers* holds a list instead of one address: every HomeAPI
+the phone can open, in order. Since two HomeAPIs can now be kept the same
+(*Sync with another HomeAPI*), two servers usually hold the same entries and
+either can serve the phone.
+
+- **Add a server** takes an address, written as on the first screen, and an
+  optional name (*Kitchen Pi*). **Find on this network** adds one that answers
+  discovery. The same server can't be in the list twice — `pi.local` and
+  `http://pi.local:9999` are the same one.
+- **Tap a server** to use it now, edit it, move it up or down, or remove it.
+  The one in use is marked. The last server can't be removed while the app
+  connects to a server — switch to the phone instead.
+- **Failover.** With two servers or more, the app checks the server in use
+  every 15 seconds while it is on screen (never in the background, never in
+  full-stack mode). When it fails to answer twice in a row — or a page fails
+  to load and the check straight after fails too — the app opens the next
+  server in the list that answers, at its start page, and says *Couldn't
+  reach pi.local — switched to nas.local*, on the screen and as a
+  notification. The list's order is your preference and is never changed.
+- **None answers?** The app shows *Cannot reach* with **Retry**, says so once,
+  and keeps checking every server in order; it opens the first that answers.
+- **No switching back by itself.** When a server earlier in the list comes
+  back, the app stays where it is, so a page is never reloaded under you. Tap
+  that server in the list to go back.
+- **Failover history** (in the Servers screen, or the notice's action) keeps
+  the last 20 automatic switches: when, from which server, to which, and why
+  (*timed out*, *connection refused*, *name not found*, *HTTP 503*, *not a
+  HomeAPI server* …). **Clear** empties it. Servers you pick yourself are not
+  recorded.
+- **Notifications.** When you add the second server, the app asks to post
+  notifications (Android 13 and later), on their own *Server failover*
+  channel. Saying no is fine: the notice in the app still shows.
+
+Upgrading from a version with one address makes that address the list's only
+entry; nothing else changes. The home-screen widget reads from the server in
+use, so it follows a failover.
 
 ## The home-screen widget
 
@@ -132,7 +171,8 @@ closed.
   certificate nothing on the phone trusts is refused, not clicked through.
 - **Plain HTTP** is allowed, as for HomeAPI on a home network.
 - **Can't reach the server?** The app says so, with **Retry** and **App
-  settings**. Check the phone is on the same network, or on your VPN.
+  settings**. Check the phone is on the same network, or on your VPN. With a
+  second server in the list, the app switches to it by itself (above).
 - Links that leave the server open in the phone's browser.
 - The page's sync settings are the server's: pairing from here pairs the
   server you are connected to, not the phone.

@@ -21,7 +21,6 @@ import io.github.chinmay28.homeapi.core.ModeChange
 import io.github.chinmay28.homeapi.core.ModeSwitch
 import io.github.chinmay28.homeapi.core.Origin
 import io.github.chinmay28.homeapi.core.ServerState
-import kotlin.concurrent.thread
 
 /**
  * The app's own settings — which server, and how the one on the phone runs.
@@ -88,27 +87,15 @@ class SettingsActivity : AppCompatActivity() {
                     ModeChange.NeedsAddress -> {
                         setMode(target)
                         // A thin client with nowhere to go: ask where, now.
-                        listView.post { onDisplayPreferenceDialog(findPreference<EditTextPreference>(ConfigStore.KEY_ADDRESS)!!) }
+                        startActivity(Intent(requireContext(), ServersActivity::class.java).putExtra(ServersActivity.EXTRA_ADD, true))
                         true
                     }
                 }
             }
 
-            findPreference<EditTextPreference>(ConfigStore.KEY_ADDRESS)!!.apply {
-                setOnBindEditTextListener { it.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI }
-                setOnPreferenceChangeListener { pref, v ->
-                    Origin.parse(v as String).fold(
-                        onSuccess = { o ->
-                            // Stored the way it will be read back: the origin, spelled out.
-                            (pref as EditTextPreference).text = o.toString()
-                            false
-                        },
-                        onFailure = { message(it.message ?: "That is not an address."); false },
-                    )
-                }
+            findPreference<Preference>(KEY_SERVERS)!!.setOnPreferenceClickListener {
+                startActivity(Intent(requireContext(), ServersActivity::class.java)); true
             }
-
-            findPreference<Preference>("find_servers")!!.setOnPreferenceClickListener { discover(); true }
 
             findPreference<EditTextPreference>(ConfigStore.KEY_PORT)!!.apply {
                 if (text == null) text = Origin.DEFAULT_PORT.toString()
@@ -163,6 +150,17 @@ class SettingsActivity : AppCompatActivity() {
             showFor(m)
         }
 
+        override fun onResume() {
+            super.onResume()
+            // The list is edited on its own screen: say what it holds now.
+            val list = store.load().servers
+            findPreference<Preference>(KEY_SERVERS)!!.summary = when {
+                list.isEmpty() -> getString(R.string.pref_servers_none)
+                list.size == 1 -> list.active!!.described
+                else -> resources.getQuantityString(R.plurals.pref_servers_many, list.size, list.active!!.label, list.size)
+            }
+        }
+
         override fun onStart() {
             super.onStart()
             val status = findPreference<Preference>("server_status")!!
@@ -192,27 +190,6 @@ class SettingsActivity : AppCompatActivity() {
             findPreference<PreferenceCategory>("cat_phone")!!.isVisible = phone
         }
 
-        private fun discover() {
-            val ctx = requireContext()
-            val waiting = AlertDialog.Builder(ctx).setMessage(R.string.setup_finding).show()
-            thread(name = "homeapi-discovery") {
-                val servers = LanDiscovery.find(ctx)
-                activity?.runOnUiThread {
-                    waiting.dismiss()
-                    if (servers.isEmpty()) {
-                        message(getString(R.string.setup_found_none))
-                        return@runOnUiThread
-                    }
-                    AlertDialog.Builder(ctx)
-                        .setTitle(R.string.pref_find)
-                        .setItems(servers.map { "${it.name}\n${it.origin}" }.toTypedArray()) { _, i ->
-                            findPreference<EditTextPreference>(ConfigStore.KEY_ADDRESS)!!.text = servers[i].origin.toString()
-                        }
-                        .show()
-                }
-            }
-        }
-
         private fun showLog() {
             val ctx = requireContext()
             val text = LocalServer.logTail(ctx).ifBlank { "(empty)" }
@@ -239,6 +216,7 @@ class SettingsActivity : AppCompatActivity() {
 
         private companion object {
             const val KEY_RUN_ON_PHONE = "run_on_phone"
+            const val KEY_SERVERS = "servers_screen"
         }
     }
 }

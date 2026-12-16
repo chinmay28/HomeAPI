@@ -21,12 +21,13 @@ object ModeShortcut {
     const val EXTRA_TARGET = "target"
     private const val ID = "switch_mode"
 
-    /** "On this phone" or "Server: pi.local", for the strip. */
+    /** "On this phone" or "Server: pi.local" (the server in use, by its name if it has one), for the strip. */
     fun currentLabel(context: Context, config: AppConfig): String = when (config.mode) {
         AppMode.ON_PHONE -> context.getString(R.string.strip_on_phone)
-        else -> config.origin().getOrNull()
-            ?.let { context.getString(R.string.strip_server, ModeSwitch.serverName(it)) }
+        AppMode.REMOTE -> config.servers.active
+            ?.let { context.getString(R.string.strip_server, it.label) }
             ?: context.getString(R.string.setup_remote_title)
+        null -> context.getString(R.string.setup_remote_title)
     }
 
     /** "Switch to this phone", "Switch to pi.local" or "Connect to a server". */

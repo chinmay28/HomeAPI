@@ -15,10 +15,15 @@ class HomeApiApp : Application() {
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_DOWNLOADS, getString(R.string.channel_downloads), NotificationManager.IMPORTANCE_LOW),
         )
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_FAILOVER, getString(R.string.channel_failover), NotificationManager.IMPORTANCE_DEFAULT)
+                .apply { description = getString(R.string.channel_failover_description) },
+        )
     }
 
     companion object {
         const val CHANNEL_SERVER = "server"
         const val CHANNEL_DOWNLOADS = "downloads"
+        const val CHANNEL_FAILOVER = "failover"
     }
 }
