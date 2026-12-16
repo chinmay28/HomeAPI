@@ -220,13 +220,14 @@ class MainActivity : AppCompatActivity(), FailoverMonitor.Listener {
     // --- failover between the servers in the list ---
 
     /**
-     * Watches the server in use while the page is on screen: only when
-     * connecting to a server (never the phone's own) and only with somewhere
-     * to fail over to. A changed list starts a fresh watch.
+     * Watches the server in use while the page is on screen, only when
+     * connecting to a server (never the phone's own). With one server there
+     * is nowhere to fail over to: it is only reopened by itself once it
+     * answers again after a failed load. A changed list starts a fresh watch.
      */
     private fun watch() {
         val list = config.servers
-        val wanted = config.mode == AppMode.REMOTE && origin != null && Failover.applies(list)
+        val wanted = config.mode == AppMode.REMOTE && origin != null && !list.isEmpty()
         if (!wanted || monitor?.list != list) {
             monitor?.close()
             monitor = if (wanted) FailoverMonitor(list, this) else null
@@ -429,6 +430,7 @@ class MainActivity : AppCompatActivity(), FailoverMonitor.Listener {
             override fun onPageFinished(view: WebView, url: String) {
                 if (o.contains(url) && statusButtons.visibility != View.VISIBLE) {
                     loaded = true
+                    monitor?.pageLoaded()
                     hideStatus()
                 }
             }

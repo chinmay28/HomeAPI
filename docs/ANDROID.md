@@ -115,6 +115,11 @@ either can serve the phone.
   notification. The list's order is your preference and is never changed.
 - **None answers?** The app shows *Cannot reach* with **Retry**, says so once,
   and keeps checking every server in order; it opens the first that answers.
+  If that is the server you were on, it simply reopens — that is not a switch,
+  and is not recorded.
+- **With one server** there is nothing to switch to: nothing is announced or
+  recorded, and *Cannot reach* shows as always — but once a page has failed to
+  load, the app checks every 15 seconds and reopens it when it answers again.
 - **No switching back by itself.** When a server earlier in the list comes
   back, the app stays where it is, so a page is never reloaded under you. Tap
   that server in the list to go back.

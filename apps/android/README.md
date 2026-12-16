@@ -49,7 +49,7 @@ change of active entry reopens the page (`recreate()`), re-locking it.
 Failover is `core/Failover`, a state machine with no threads or I/O, fed probe
 outcomes by `FailoverMonitor` (a main-thread `Handler` tick every 15 s and one
 probe thread, started in `onResume`, stopped in `onPause`, only in server mode
-with two entries or more). The probe is `core/HealthProbe`: `GET /api/health`
+with at least one entry). The probe is `core/HealthProbe`: `GET /api/health`
 with plain `HttpURLConnection` (5 s connect, 5 s read, no redirects) read by
 `core/Health`, its failures named in plain words (`ProbeFailure`); its test
 runs it against real local HTTP servers — healthy, another app, 503, a
@@ -59,8 +59,11 @@ in the web view counts as one and asks for a re-probe at once); the others are
 probed in list order and the first healthy one is opened at its start page
 (ids are each server's own) and made active, the list never reordered; when
 none answers that is announced once and every tick then probes all entries;
-the server in use answering again just reopens it; no automatic fail-back
-(`Failover.FAIL_BACK`, one line to change). A switch made by the person is not
+the server in use answering again just reopens it, unjournalled; no automatic
+fail-back (`Failover.FAIL_BACK`, one line to change). With one server the
+monitor still runs but the policy only acts after a failed page load: no
+announcement, no journal, the usual *Cannot reach*, and the page reopened at
+the first tick whose probe it answers. A switch made by the person is not
 a failover and is not journalled.
 
 Every automatic switch is announced in a Snackbar (with *Failover history* as

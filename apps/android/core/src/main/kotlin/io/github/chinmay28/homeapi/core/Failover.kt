@@ -46,6 +46,13 @@ sealed interface FailoverStep {
  *   ordinary failover — unless it is the one in use, which just reopens.
  * - No automatic fail-back: a server earlier in the list coming back does
  *   not move the person ([FAIL_BACK]).
+ * - With one server there is nowhere to fail over to: it is not probed while
+ *   its page loads, nothing is announced or journalled, and the app keeps its
+ *   own "cannot reach" screen — but once a page has failed to load it is
+ *   probed every tick and reopened when it answers again.
+ * - After a page failed to load, the server in use answering a tick's probe
+ *   reopens it ([FailoverStep.Recovered]); the immediate re-probe does not,
+ *   so a page that fails while the health check passes reloads at most once a tick.
  */
 class Failover(
     private val failuresToGiveUp: Int = FAILURES_TO_GIVE_UP,
@@ -63,13 +70,22 @@ class Failover(
         private set
 
     private var lastFailure: ProbeFailure? = null
+
+    /** A page of the server in use failed to load and has not been reopened since. */
+    private var pageDown = false
+
+    /** The probe asked for is the immediate re-probe after a load failure, not a tick's. */
+    private var reprobing = false
     private var searchFor = SearchFor.FAILOVER
 
     /** The timer fired. */
     fun tick(list: ServerList): FailoverStep = when (phase) {
         Phase.SEARCHING -> FailoverStep.Wait
         Phase.NONE_REACHABLE -> search(SearchFor.RECOVERY, list.entries.indices.toList())
-        Phase.WATCHING -> if (failBack && list.activeIndex > 0) {
+        Phase.WATCHING -> if (!applies(list) && !pageDown) {
+            // One server whose page loaded: nothing to watch for.
+            FailoverStep.Wait
+        } else if (failBack && list.activeIndex > 0) {
             search(SearchFor.FAIL_BACK, (0 until list.activeIndex).toList())
         } else {
             FailoverStep.ProbeActive
@@ -83,15 +99,33 @@ class Failover(
             is ProbeResult.Healthy -> {
                 failures = 0
                 lastFailure = null
-                FailoverStep.Wait
+                val immediate = reprobing
+                reprobing = false
+                if (pageDown && !immediate) {
+                    pageDown = false
+                    FailoverStep.Recovered
+                } else {
+                    FailoverStep.Wait
+                }
             }
-            is ProbeResult.Failed -> failed(list, result.failure, again = false)
+            is ProbeResult.Failed -> {
+                reprobing = false
+                failed(list, result.failure, again = false)
+            }
         }
     }
 
     /** The web view could not load a page of the server in use: a failed probe, re-probed at once. */
-    fun pageFailed(list: ServerList, failure: ProbeFailure): FailoverStep =
-        if (phase != Phase.WATCHING) FailoverStep.Wait else failed(list, failure, again = true)
+    fun pageFailed(list: ServerList, failure: ProbeFailure): FailoverStep {
+        if (phase != Phase.WATCHING) return FailoverStep.Wait
+        pageDown = true
+        return failed(list, failure, again = true).also { reprobing = it == FailoverStep.ProbeActive }
+    }
+
+    /** A page of the server in use loaded: nothing to reopen. */
+    fun pageLoaded() {
+        pageDown = false
+    }
 
     /** The outcome of a [FailoverStep.Search]: the first healthy candidate, or null. */
     fun searched(list: ServerList, found: Int?, nowMs: Long): FailoverStep {
@@ -106,6 +140,10 @@ class Failover(
         return when (searchFor) {
             SearchFor.FAILOVER -> if (found != null && found != list.activeIndex) {
                 switchTo(found)
+            } else if (!applies(list)) {
+                // One server: nothing to announce; wait for it to answer again.
+                phase = Phase.NONE_REACHABLE
+                FailoverStep.StillNoneReachable
             } else {
                 phase = Phase.NONE_REACHABLE
                 FailoverStep.NoneReachable(FailoverEvent(nowMs, FailoverEvent.Kind.NONE_REACHABLE, from, null, reason))
@@ -141,6 +179,8 @@ class Failover(
 
     /** A fresh start: the person picked a server, or the list changed. */
     fun reset() {
+        pageDown = false
+        reprobing = false
         phase = Phase.WATCHING
         failures = 0
         lastFailure = null
@@ -176,7 +216,10 @@ class Failover(
          */
         const val FAIL_BACK = false
 
-        /** Failover needs somewhere to fail over to: two servers or more. */
+        /**
+         * Failover needs somewhere to fail over to: two servers or more. With
+         * one, the policy still runs, but only to reopen it after a failed load.
+         */
         fun applies(list: ServerList): Boolean = list.size >= 2
 
         /** The search: [candidates] in order, the first [probe] finds healthy, or null. */

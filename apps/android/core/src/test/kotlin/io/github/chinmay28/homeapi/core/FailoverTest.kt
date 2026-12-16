@@ -119,14 +119,49 @@ class FailoverTest {
     }
 
     @Test
-    fun oneServerAloneHasNowhereToGo() {
+    fun oneServerAloneIsNotWatchedWhileItsPageLoads() {
         val one = ServerList.migrate("a.local")
         assertFalse(Failover.applies(one))
         assertTrue(Failover.applies(list))
+        assertEquals(FailoverStep.Wait, Failover().tick(one))
+    }
+
+    @Test
+    fun oneServerDownIsNeitherAnnouncedNorJournalledAndReopensWhenBack() {
+        val one = ServerList.migrate("a.local")
         val f = Failover()
-        f.activeProbed(one, down)
+        assertEquals(FailoverStep.ProbeActive, f.pageFailed(one, ProbeFailure.Refused))
         assertEquals(FailoverStep.Search(emptyList()), f.activeProbed(one, down))
-        assertTrue(f.searched(one, null, 1) is FailoverStep.NoneReachable)
+        // Nowhere to go: no NoneReachable step, so no notice and no journal entry.
+        assertEquals(FailoverStep.StillNoneReachable, f.searched(one, null, 1))
+        assertEquals(FailoverStep.Search(listOf(0)), f.tick(one))
+        assertEquals(FailoverStep.StillNoneReachable, f.searched(one, null, 2))
+        assertEquals(FailoverStep.Search(listOf(0)), f.tick(one))
+        assertEquals(FailoverStep.Recovered, f.searched(one, 0, 3))
+        // Reopened: back to not watching.
+        assertEquals(FailoverStep.Wait, f.tick(one))
+    }
+
+    @Test
+    fun aFailedLoadWhoseServerAnswersReopensAtTheNextTickNotAtOnce() {
+        val one = ServerList.migrate("a.local")
+        val f = Failover()
+        assertEquals(FailoverStep.ProbeActive, f.pageFailed(one, ProbeFailure.TimedOut))
+        // The immediate re-probe answers: no reload loop, wait for a tick.
+        assertEquals(FailoverStep.Wait, f.activeProbed(one, ok))
+        assertEquals(FailoverStep.ProbeActive, f.tick(one))
+        assertEquals(FailoverStep.Recovered, f.activeProbed(one, ok))
+        assertEquals(FailoverStep.Wait, f.tick(one))
+    }
+
+    @Test
+    fun aPageThatLoadsAgainNeedsNoReopening() {
+        val f = Failover()
+        f.pageFailed(list, ProbeFailure.TimedOut)
+        f.activeProbed(list, ok)
+        f.pageLoaded()
+        assertEquals(FailoverStep.ProbeActive, f.tick(list))
+        assertEquals(FailoverStep.Wait, f.activeProbed(list, ok))
     }
 
     @Test

@@ -13,7 +13,8 @@ import java.util.concurrent.Executors
 /**
  * Runs [Failover] for one server list while the page is on screen: the timer
  * on the main thread, the probes on one background thread, and whatever the
- * policy answers handed to [listener]. Every decision is the policy's; this
+ * policy answers handed to [listener] (with one server, only reopening it
+ * after a failed load). Every decision is the policy's; this
  * only carries them out. [start] in onResume, [stop] in onPause — nothing
  * probes while the app is in the background — and [close] when done.
  */
@@ -64,6 +65,9 @@ class FailoverMonitor(val list: ServerList, private val listener: Listener) {
     fun pageFailed(failure: ProbeFailure) {
         if (running) act(policy.pageFailed(list, failure))
     }
+
+    /** A page of the server in use loaded. */
+    fun pageLoaded() = policy.pageLoaded()
 
     /** Retry, pressed: a tick now, and the next one a full interval later. */
     fun retryNow() {

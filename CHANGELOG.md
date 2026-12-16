@@ -25,7 +25,9 @@ version; rename it to the version when cutting the release.
   opens the next server in the list that answers, and says so on screen and in
   a notification (*Server failover* channel). If none answers it says so once
   and keeps trying all of them. It never switches back by itself: pick the
-  server in the list to go back.
+  server in the list to go back. With a single server nothing is announced,
+  but the app now reopens it by itself once it answers again after a failed
+  load.
 - **Failover history** keeps the last 20 automatic switches — when, from
   where, to where and why — with a Clear action.
 - The home-screen widget reads from the server in use, so it follows a
