@@ -104,8 +104,11 @@ func (s *Store) migrate() error {
 	CREATE INDEX IF NOT EXISTS idx_entries_category ON entries(category);
 	CREATE INDEX IF NOT EXISTS idx_entries_key ON entries(key);
 	`
-	_, err := s.db.Exec(schema)
-	return err
+	if _, err := s.db.Exec(schema); err != nil {
+		return err
+	}
+	// Additive: what syncing with another instance needs (see sync.go).
+	return s.migrateSync()
 }
 
 // CreateEntry inserts a new entry into the database.

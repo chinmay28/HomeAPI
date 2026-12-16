@@ -64,8 +64,9 @@ remembered, the switch opens `SetupActivity` with only the server card
 - **What Android lacks.** Go on Android starts in UTC, so the app passes the
   phone's zone in `HOMEAPI_TZ`, which `internal/hostenv` installs as
   `time.Local` (the Minion display draws local time); the zone database is
-  linked in. HomeAPI makes no outbound connections, so unlike SAND Vault there
-  is no DNS shim. `HOME`, `TMPDIR` and `HOMEAPI_DB_PATH` point into the app's
+  linked in. Unlike SAND Vault there is no DNS shim: the one outbound
+  connection is to a HomeAPI the phone syncs with (`internal/peersync`, set in
+  the page's Settings), which therefore has to be given by IP address. `HOME`, `TMPDIR` and `HOMEAPI_DB_PATH` point into the app's
   private files; `HOMEAPI_NAME` is the name discovery announces (every Android
   app sees the hostname `localhost`). All of these are documented server
   settings, inert when unset. `core/ServerLaunch.kt` is the whole command line
@@ -81,6 +82,12 @@ remembered, the switch opens `SetupActivity` with only the server card
   phone's apps can reach it. *Serve other devices* passes `--host 0.0.0.0
   --discovery-port 9998`, which is what lets scripts on the LAN use the phone's
   API and other HomeAPI apps find it.
+- **Syncing** needs nothing from the app: no flag, no variable. The same
+  binary runs the same loop, the peer is kept in the phone's database, and the
+  page's sync card works in the web view as it does in a browser. A phone on
+  the default loopback bind can only be the calling side of a pair; *Serve
+  other devices* lets it be the called side too. The card's one phone-specific
+  sentence is gated on `window.homeapiApp`.
 
 ## Discovery
 

@@ -8,10 +8,21 @@ import (
 
 // Logger logs HTTP requests.
 func Logger(next http.Handler) http.Handler {
+	return QuietLogger(next, nil)
+}
+
+// QuietLogger logs HTTP requests, except those quiet says to leave out once
+// their status is known. It is for a request that arrives on a timer and has
+// nothing to say when it worked: a synced peer calls twice a minute for as
+// long as the pair exists, and a line each time would bury the rest of the log.
+func QuietLogger(next http.Handler, quiet func(r *http.Request, status int) bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		wrapped := &responseWriter{ResponseWriter: w, statusCode: 200}
 		next.ServeHTTP(wrapped, r)
+		if quiet != nil && quiet(r, wrapped.statusCode) {
+			return
+		}
 		log.Printf("%s %s %d %s", r.Method, r.URL.Path, wrapped.statusCode, time.Since(start))
 	})
 }

@@ -3,11 +3,13 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Settings from './Settings';
 import { resetThemeForTests } from '../theme';
+import { getSyncStatus } from '../api';
 
 jest.mock('../api', () => ({
   ...jest.requireActual('../api'),
   exportData: jest.fn(),
   importData: jest.fn(),
+  getSyncStatus: jest.fn(),
 }));
 
 /** Stand in for the OS setting, which jsdom has no notion of. */
@@ -28,6 +30,8 @@ beforeEach(() => {
   document.documentElement.removeAttribute('data-theme');
   resetThemeForTests();
   mockSystemDark(false);
+  // A server from before syncing, unless a test says otherwise.
+  getSyncStatus.mockRejectedValue(new Error('API endpoint not found'));
 });
 
 const theme = () => document.documentElement.getAttribute('data-theme');
@@ -129,5 +133,42 @@ describe('inside the Android app', () => {
     render(<Settings />);
 
     expect(screen.queryByRole('button', { name: 'App settings' })).not.toBeInTheDocument();
+  });
+});
+
+describe('syncing', () => {
+  test('the sync card is absent against a server that cannot say', async () => {
+    render(<Settings />);
+
+    await screen.findByText('Export Data', { selector: 'h2' });
+    expect(getSyncStatus).toHaveBeenCalled();
+    expect(screen.queryByText('Sync with another HomeAPI')).not.toBeInTheDocument();
+  });
+
+  test('the sync card offers to pair once the server has answered', async () => {
+    getSyncStatus.mockResolvedValue({ peer: '', peer_name: '', last_sync_at: null, last_error: '', conflicts: [] });
+    render(<Settings />);
+
+    expect(await screen.findByText('Sync with another HomeAPI')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sync with it' })).toBeInTheDocument();
+  });
+
+  test('a waiting conflict is asked about here', async () => {
+    getSyncStatus.mockResolvedValue({
+      peer: 'http://pi.local:9999',
+      peer_name: 'pi',
+      last_sync_at: new Date().toISOString(),
+      last_error: '',
+      conflicts: [{
+        category: 'config',
+        key: 'thermostat',
+        mine: { value: '72', updated_at: new Date().toISOString() },
+        theirs: { value: '68', updated_at: new Date().toISOString() },
+      }],
+    });
+    render(<Settings />);
+
+    expect(await screen.findByText('Which one is right?')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Keep pi’s' })).toBeInTheDocument();
   });
 });

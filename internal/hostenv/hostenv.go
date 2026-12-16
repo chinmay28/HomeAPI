@@ -8,8 +8,11 @@
 // (the app passes the phone's), and Apply installs it as time.Local.
 //
 // Unset, it does nothing, so a server anywhere else behaves exactly as before.
-// HomeAPI makes no outbound connections, so unlike SAND Vault's hostenv there
-// is no DNS piece: nothing here would ever look a name up.
+//
+// There is no DNS piece, as SAND Vault's and HostMan's hostenv have. The one
+// outbound connection HomeAPI makes is to the HomeAPI it syncs with
+// (internal/peersync), and on a phone — which has no /etc/resolv.conf for Go
+// to read — that peer has to be given by IP address until there is one.
 //
 // A zone name needs a zone database. A phone has none Go can read, so the
 // Android build links Go's own in (`-tags timetzdata`).

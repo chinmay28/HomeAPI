@@ -41,6 +41,7 @@ internal/version/    - Application version (stamped Date + Patch, from the commi
 internal/serve/      - Flags/env → bind address, discovery, graceful SIGTERM shutdown
 internal/discovery/  - UDP discovery responder (HOMEAPI-DISCOVER/1 on 9998), mirrored by the app
 internal/hostenv/    - HOMEAPI_TZ → time.Local (Go on Android starts in UTC); inert when unset
+internal/peersync/   - Syncing with another HomeAPI: pairing, the exchange, the 30s loop (carrying only)
 apps/android/        - The Android app: thin client or the same binary on the phone (apps/android/README.md)
 frontend/            - React application
 scripts/version.mjs  - Assembles the version for the Go and web builds
@@ -65,6 +66,11 @@ The `value` is stored as plain text in the database regardless of content.
 - `GET    /api/export`                - Export all data as JSON
 - `POST   /api/import`                - Import data from JSON
 - `GET    /api/health`                - Health check
+- `GET    /api/sync`                  - Sync status (peer, last sync, conflicts waiting)
+- `PUT    /api/sync/peer`             - Pair with another HomeAPI (body: address); `DELETE` unpairs
+- `POST   /api/sync/run`              - Sync now
+- `POST   /api/sync/resolve`          - Settle a conflict (body: category, key, keep = mine|theirs)
+- `POST   /api/sync/exchange`         - The other HomeAPI's call: takes its state, answers with ours
 - `GET    /api/displays/minion3/frame.bin` - Minion 3 e-paper frame, 4000 bytes panel-native (query: at, wake)
 - `GET    /api/displays/minion3/frame.png` - Same frame as PNG (query: at, wake, scale)
 
@@ -98,6 +104,38 @@ intended. The device contract (headers, bit packing, sleep computation) is in
 `docs/MINION3_DISPLAY.md`; keep it additive. Only a `frame.bin` request without
 `at=` writes anything (`minion3-prev-quotes`, `minion3-last-seen`); PNG previews
 and `at=` renders are read-only.
+
+## Sync
+Two instances can hold the same entries (README "Syncing two HomeAPIs",
+docs/DESIGN.md §10). The split is strict, and is the thing to preserve:
+
+- **Deciding is `internal/db`, carrying is `internal/peersync`.** `db/syncdecide.go`
+  is the verdict table as a pure function (`decide`), tested case by case with no
+  I/O; `db/sync.go` turns the database into a `SyncState` and folds one in
+  (`ExportSync`, `ApplySync`, `ListSyncConflicts`, `ResolveSyncConflict`).
+  `peersync` only moves states over HTTP. Don't let either learn the other's job.
+- **An entry's identity across instances is (category, key)**; IDs never cross.
+  A rename or a category move is a deletion plus a creation.
+- **Versions are kept by SQL triggers** (`syncTriggers`), not by Go code, so every
+  write path is counted — API, import, bulk delete, hand-run sqlite3. A new way
+  to write entries needs nothing; a new *shared column* needs the update trigger
+  and `decide`'s notion of "same" extended together.
+- **A sync's own writes are not local changes**: they run with
+  `sync_local.applying = 1` inside their transaction, which the triggers check.
+- **Conflicts are parked, never guessed.** Both copies stay as they are until
+  `ResolveSyncConflict`; the choice is one more local change on top of both, so
+  it travels as an ordinary newer version. Don't add a silent "newest wins".
+- **An idle pair writes nothing.** `ApplySync` plans read-only first and opens a
+  transaction only when there is something to do (a test counts the writes).
+- **Sync bookkeeping never becomes an entry.** Peer, tombstones, conflicts and
+  the instance name live in `sync_*` tables. `db.IsLocalKey` names the entries
+  that stay per-instance (the display's `minion3-prev-quotes`/`minion3-last-seen`).
+- The schema change is additive and re-runnable (`migrateSync`); the exchange
+  carries a `format` number — bump it only for a change an older build would
+  misread, since mismatched instances refuse to sync.
+- There is no auth, so there is no credential to carry; a peer behind a proxy
+  is reached with `https://user:password@host`, and the password must never be
+  echoed (`peersync.Redact`).
 
 ## Versioning
 `vYEAR.MONTH.PATCH` — a calendar version, where PATCH is the repository's commit

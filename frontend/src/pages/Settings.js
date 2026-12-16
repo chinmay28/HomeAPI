@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { exportData, importData } from '../api';
 import Notification from '../components/Notification';
+import SyncCard, { useSyncStatus } from '../components/SyncCard';
 import { useTheme } from '../theme';
 import { nativeApp } from '../nativeApp';
 
@@ -16,6 +17,9 @@ function Settings() {
   const [importMode, setImportMode] = useState('merge');
   const [importFile, setImportFile] = useState(null);
   const [importing, setImporting] = useState(false);
+  // Refreshed on a timer: the other HomeAPI may call, or a conflict turn up,
+  // while this page is open. What an action here returns is shown at once.
+  const [sync, setSync] = useSyncStatus(10000);
 
   const handleExport = async () => {
     try {
@@ -97,6 +101,10 @@ function Settings() {
           <button type="button" className="btn" onClick={() => app.openSettings()}>App settings</button>
         </div>
       )}
+
+      {/* Absent until the server has answered — and for good against one
+          from before syncing, which has nothing to answer with. */}
+      {sync && <SyncCard status={sync} onChange={setSync} />}
 
       <div className="card">
         <h2 className="card__title">Export Data</h2>

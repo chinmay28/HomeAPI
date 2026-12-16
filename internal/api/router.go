@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/chinmay28/homeapi/internal/middleware"
+	"github.com/chinmay28/homeapi/internal/peersync"
 )
 
 // serveAppShell writes the SPA's index.html, which every client-side route
@@ -75,6 +76,13 @@ func NewRouter(h *Handler, frontendFS fs.FS) http.Handler {
 	mux.HandleFunc("/api/categories", methodHandler(h.ListCategories, "GET"))
 	mux.HandleFunc("/api/export", methodHandler(h.ExportData, "GET"))
 	mux.HandleFunc("/api/import", methodHandler(h.ImportData, "POST"))
+	// Syncing with another HomeAPI: the first four are for the Settings page,
+	// the last is what the other instance calls.
+	mux.HandleFunc("/api/sync", methodHandler(h.SyncStatus, "GET"))
+	mux.HandleFunc("/api/sync/peer", methodHandler(h.SyncPeer, "PUT", "DELETE"))
+	mux.HandleFunc("/api/sync/run", methodHandler(h.SyncRun, "POST"))
+	mux.HandleFunc("/api/sync/resolve", methodHandler(h.SyncResolve, "POST"))
+	mux.HandleFunc(peersync.ExchangePath, methodHandler(h.SyncExchange, "POST"))
 	// Rendered e-paper frames: /api/displays/{name}/frame.bin|frame.png.
 	// Registered ahead of the frontend fallback so the prefix is ours.
 	mux.HandleFunc("/api/displays/", methodHandler(h.Display, "GET"))
@@ -123,7 +131,11 @@ func NewRouter(h *Handler, frontendFS fs.FS) http.Handler {
 	// Apply middleware
 	var handler http.Handler = mux
 	handler = middleware.CORS(handler)
-	handler = middleware.Logger(handler)
+	// The other HomeAPI's half-minute call is logged only when it fails;
+	// what a successful one changed is said by the sync itself.
+	handler = middleware.QuietLogger(handler, func(r *http.Request, status int) bool {
+		return r.URL.Path == peersync.ExchangePath && status == http.StatusOK
+	})
 
 	return handler
 }

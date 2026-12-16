@@ -97,6 +97,9 @@ make build
 - **Categories** - organize entries into groups (e.g. "watchlist", "config", "notes")
 - **Search** - full-text search across keys and values
 - **Import/Export** - backup and restore data as JSON
+- **Sync** - keep two HomeAPIs holding the same entries; each works alone while
+  the other is off, and a change made on both is asked about, never guessed
+  ([Syncing two HomeAPIs](#syncing-two-homeapis))
 - **SQLite storage** - reliable, single-file database
 - **Android app** - thin client or the whole server on the phone, with a
   home-screen widget ([docs/ANDROID.md](docs/ANDROID.md))
@@ -115,6 +118,12 @@ make build
 | `GET` | `/api/export` | Export all data as JSON |
 | `POST` | `/api/import` | Import data (`mode`: "merge" or "replace") |
 | `GET` | `/api/health` | Health check |
+| `GET` | `/api/sync` | Sync status: the peer, the last sync, conflicts waiting |
+| `PUT` | `/api/sync/peer` | Sync with another HomeAPI (`{"address": "pi.local"}`); answers once a first sync has worked |
+| `DELETE` | `/api/sync/peer` | Stop syncing (both keep what they hold) |
+| `POST` | `/api/sync/run` | Sync now |
+| `POST` | `/api/sync/resolve` | Settle a conflict (`{"category", "key", "keep": "mine" \| "theirs"}`) |
+| `POST` | `/api/sync/exchange` | What the other HomeAPI calls; not for scripts |
 | `GET` | `/api/displays/minion3/frame.bin` | Minion 3 e-paper frame, panel-native 1-bit (see [docs/MINION3_DISPLAY.md](docs/MINION3_DISPLAY.md)) |
 | `GET` | `/api/displays/minion3/frame.png?scale=3` | The same frame as a PNG preview |
 
@@ -183,6 +192,62 @@ type an address. It reveals nothing a port scan would not, answers only private,
 loopback, link-local and Tailscale addresses, and is off with
 `--discovery-port 0`. See [`internal/discovery`](internal/discovery/discovery.go).
 
+## Syncing two HomeAPIs
+
+Two HomeAPIs — one on a Pi and one on a phone, say, or one at each end of the
+house — can be kept holding the same entries. In **Settings → Sync with another
+HomeAPI** on either one, give the other's address (`pi.local`,
+`192.168.1.5:9999`; the port is 9999 unless you give one). That one then calls
+the other every half minute; the other needs nothing set. From a script:
+
+```bash
+curl -X PUT http://localhost:9999/api/sync/peer -d '{"address": "192.168.1.5"}'
+curl http://localhost:9999/api/sync        # the peer, the last sync, conflicts
+```
+
+**Each is whole by itself.** Both have their own database and neither depends on
+the other being up. Add, edit or delete entries while the other is switched off
+and the changes arrive there at the first sync after it is back — whichever of
+the two was away, and whichever of them was changed.
+
+**A conflict is asked about, never guessed.** Where the same entry was changed
+on both before they were next in touch — or changed on one and deleted on the
+other, or made separately on each with different values — neither copy is
+overwritten. Both HomeAPIs show the two versions side by side, as a notice at
+the top of every page and in Settings, until you pick one on either; the choice
+then reaches the other by itself. (`POST /api/sync/resolve` does the same.)
+Changes to different entries never conflict, and neither does making the same
+change twice.
+
+**What is shared is the entries**: category, key, value and the two timestamps.
+An entry is the same entry on both when its category and key are the same —
+IDs are each database's own, so address entries by key in scripts that talk to
+both. Renaming an entry or moving it to another category travels as the old one
+deleted and a new one made. What stays with each HomeAPI:
+
+- the **peer setting and the sync bookkeeping**, which are not entries and never
+  appear in `/api/entries`, the categories or an export;
+- the Minion 3 display's own records, **`minion3-prev-quotes` and
+  `minion3-last-seen`**, which describe a panel waking against one particular
+  server (`minion-params`, `minion-quotes` and `minion-sum` are shared like any
+  entry);
+- per-device preferences (theme, dashboard stats), which live in the browser.
+
+**Who can sync.** HomeAPI has no sign-in, and the sync endpoints are served like
+the rest of the API: anything that can reach a HomeAPI's entries can pair with
+it. Keep it on a network you trust, as before. If one sits behind a reverse
+proxy that asks for a password, give the address as
+`https://user:password@host` — the password is sent as HTTP Basic auth and is
+never shown again.
+
+Two is what this is built for. One HomeAPI that several others call also
+converges, but each is only as current as its last call. Stopping the sync
+(Settings, or `DELETE /api/sync/peer`) removes nothing from either. Deletions
+are remembered so they can be told from entries the other has not seen yet; that
+record is small and is kept. An existing database is brought up to date in
+place the first time a build with syncing opens it, and is still readable by
+the build before.
+
 ## Build Requirements
 
 - **Go** 1.26 or later
@@ -244,13 +309,14 @@ patch `0` rather than guessing. Build releases from a full clone
 cmd/homeapi/           Main entrypoint and embed configuration
 internal/api/          HTTP handlers and router
 internal/display/      Minion 3 e-paper frame renderer (pure; no HTTP, no DB)
-internal/db/           SQLite database access layer
+internal/db/           SQLite database access layer; versions, tombstones and the sync verdicts
 internal/models/       Data models and validation
 internal/middleware/    HTTP middleware (CORS, logging)
 internal/version/      Application version (see "Versioning" below)
 internal/serve/        Flags/env → bind address, discovery, graceful stop
 internal/discovery/    UDP discovery responder ("Find on this network")
 internal/hostenv/      HOMEAPI_TZ → local time (for the Android app)
+internal/peersync/     Syncing with another HomeAPI: pairing, the exchange, the loop
 cmd/homeapi-icons/     Derives the Android icons from frontend/public/icon.svg
 apps/android/          The Android app (see apps/android/README.md)
 frontend/src/          React application source

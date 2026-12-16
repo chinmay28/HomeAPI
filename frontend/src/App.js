@@ -4,6 +4,7 @@ import Dashboard from './pages/Dashboard';
 import Entries from './pages/Entries';
 import EntryDetail from './pages/EntryDetail';
 import Settings from './pages/Settings';
+import { SyncPrompt } from './components/SyncCard';
 import useKeyboardOpen from './useKeyboardOpen';
 import { APP_VERSION } from './version';
 import './App.css';
@@ -99,6 +100,9 @@ function App() {
       </header>
 
       <main className="app__main">
+        {/* While an entry changed on two synced HomeAPIs waits to be settled,
+            every page but the one that settles it says so. */}
+        {location.pathname !== '/settings' && <SyncPrompt />}
         <Routes>
           <Route path="/" element={<Dashboard />} />
           <Route path="/entries" element={<Entries />} />
