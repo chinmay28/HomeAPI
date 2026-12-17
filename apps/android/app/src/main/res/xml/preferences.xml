@@ -3,28 +3,31 @@
      gutter is kept for icons that none of them has. -->
 <PreferenceScreen xmlns:app="http://schemas.android.com/apk/res-auto">
 
+    <!-- Where the data is, first: what the strip above the page used to say,
+         and its one-tap switch (core/ModeSwitch decides it, as for the
+         launcher shortcut). -->
     <PreferenceCategory
         app:iconSpaceReserved="false"
-        app:title="@string/pref_cat_mode">
-        <!-- One tap between thin client and full stack. Not persisted itself:
-             SettingsActivity writes the "mode" key that ConfigStore reads, so
-             there is still one place the mode is kept. -->
-        <SwitchPreferenceCompat
+        app:key="cat_connection"
+        app:title="@string/pref_cat_connection">
+        <!-- "On this phone" or "Server: pi.local". -->
+        <Preference
             app:iconSpaceReserved="false"
-            app:key="run_on_phone"
+            app:key="mode_current"
+            app:persistent="false"
+            app:selectable="false"
+            app:singleLineTitle="false" />
+        <!-- "Switch to this phone", "Switch to pi.local" or "Connect to a
+             server"; absent when there is nowhere to go. -->
+        <Preference
+            app:iconSpaceReserved="false"
+            app:key="mode_switch"
             app:persistent="false"
             app:singleLineTitle="false"
-            app:summaryOff="@string/pref_mode_summary_remote"
-            app:summaryOn="@string/pref_mode_summary_phone"
-            app:title="@string/pref_mode_switch" />
-    </PreferenceCategory>
-
-    <PreferenceCategory
-        app:iconSpaceReserved="false"
-        app:key="cat_remote"
-        app:title="@string/pref_cat_remote">
+            app:summary="@string/pref_mode_switch_summary" />
         <!-- The list, its order and failover history are on their own screen
-             (ServersActivity); it is kept in ConfigStore, not as a preference. -->
+             (ServersActivity); it is kept in ConfigStore, not as a preference,
+             and kept while on the phone. -->
         <Preference
             app:iconSpaceReserved="false"
             app:key="servers_screen"

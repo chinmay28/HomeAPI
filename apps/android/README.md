@@ -76,20 +76,43 @@ shows it with Clear. The list is `ServersActivity`, opened from Settings.
 
 ## Switching in one tap
 
-A one-line strip above the web view (in `activity_main.xml`, never over the
-page, hidden while a video is full screen) shows the current mode — *On this
-phone* or *Server: host* — and a **Switch** action; a dynamic launcher shortcut
-(`ModeShortcut`) offers the same switch beside the static Settings one, labelled
-for the mode it leads to and carrying that mode, so a stale shortcut never flips
-the app back. Where one tap goes from each state, and the labels' server name,
-are `core/ModeSwitch` (`target`, `request`, `serverName`), tested. A switch saves
-the mode and goes through the same path as a change in Settings
-(`MainActivity.applyChanges`: the phone's server started or stopped, the page
-reopened); neither mode's settings or data are touched — the server list and
-its server in use are kept while on the phone. With no server remembered (an
-empty list), the switch opens `SetupActivity` with only the server card
-(`EXTRA_FOR_SERVER`): Continue adds the address (or picks the entry that has
-it) and switches, Back leaves the phone mode unchanged.
+Nothing is drawn above the page: it fills the screen below the status bar.
+Which HomeAPI is open and the switch to the other one are the first section of
+`SettingsActivity` (*Connection*): the current mode — *On this phone* or
+*Server: host* — with the server's address, the one-tap switch labelled for
+where it goes (*Switch to this phone*, *Switch to pi.local*, *Connect to a
+server*; absent when there is nowhere to go), and *Servers* beside them. A
+dynamic launcher shortcut (`ModeShortcut`) offers the same switch beside the
+static Settings one, labelled for the mode it leads to and carrying that mode,
+so a stale shortcut never flips the app back. Both are the same intent
+(`ModeShortcut.switchIntent`): Settings sends it to `MainActivity` (a
+`singleTask`, so Settings closes) and the new mode is what opens. Where one tap
+goes from each state, and the labels' server name, are `core/ModeSwitch`
+(`target`, `request`, `serverName`), tested. A switch saves the mode and goes
+through the same path as any change (`MainActivity.applyChanges`: the phone's
+server started or stopped, the page reopened); neither mode's settings or data
+are touched — the server list and its server in use are kept while on the
+phone. With no server remembered (an empty list), the switch opens
+`SetupActivity` with only the server card (`EXTRA_FOR_SERVER`): Continue adds
+the address (or picks the entry that has it) and switches, Back leaves the
+phone mode unchanged.
+
+## Reaching Settings, whatever the server
+
+Settings is reached three ways: the page's own *App settings* button (via the
+bridge's `openSettings`), the static launcher shortcut (`shortcuts.xml`), and
+— over a page that has no such button — a small button of the app's own. The
+page says it has one: its shell calls `window.homeapiApp.settingsShown()` once
+as it mounts (`announceAppSettings` in `frontend/src/nativeApp.js`), sending
+`settings-shown`. A page that finished loading and has not said so within
+`SettingsButton.GRACE_MS` — an older server, or a web view too old for the
+bridge — gets a 36dp translucent gear at the top centre of the page, which on
+a phone is the empty middle of HomeAPI's header (brand at the start, the
+developer mark at the end; the bottom belongs to its tab bar and new-entry
+button). The decision is `core/SettingsButton.showFallback(pageLoaded,
+pageAnnounced)`, tested; `MainActivity` only draws it, never over the status
+panel (which has its own Settings button) or a full-screen video, and forgets
+the announcement whenever a new document starts loading.
 
 ## The server on the phone
 
@@ -154,11 +177,13 @@ the only rule) and talks to the app through `HomeAPIAndroid`:
 | `<a download href="/…">` on the origin | `fetch` | downloads it (redirects only within the origin) |
 | `navigator.share({ files })` | `stage` each file, then `share` | the share sheet, *Save to Downloads* first |
 | App settings button | `settings` | opens `SettingsActivity` |
+| The shell mounting (`settingsShown()`) | `settings-shown` | draws no settings button of its own over the page |
 
 It defines `window.homeapiApp`, which is how the web GUI knows to show its
 **App settings** card (`frontend/src/nativeApp.js`, tested in
 `Settings.test.js`); a browser has no such object and sees no change.
-`core/Transfers.kt` holds the page to what it announced, so a half file never
+`BridgeTest` reads the script and checks every message it sends is one the
+app reads. `core/Transfers.kt` holds the page to what it announced, so a half file never
 lands in Downloads. Import is the web view's `<input type=file>`, answered by
 `onShowFileChooser` with Android's picker (`core/AcceptTypes` maps `.json`).
 
@@ -212,7 +237,7 @@ of `frontend/public/dev-badge*.png`.
 apps/android/
 ├── core/   plain Kotlin, JVM-tested, no Android:
 │           Origin, NavigationPolicy, AppConfig, ModeSwitch (+ the one-tap
-│           switch's target), ServerList, Failover, FailoverJournal,
+│           switch's target), SettingsButton, ServerList, Failover, FailoverJournal,
 │           HealthProbe, ServerLaunch
 │           (+ MachineName), ServerSupervisor (+ RestartPolicy, StaleServers),
 │           Health, Bridge, Transfers, FileNames, AcceptTypes,

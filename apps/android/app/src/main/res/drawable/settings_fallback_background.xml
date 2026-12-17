@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Behind the fallback settings button: a disc in the page's surface colour
+     with its hairline, so it reads in either theme without shouting. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="@color/homeapi_border">
+    <item>
+        <shape android:shape="oval">
+            <solid android:color="@color/homeapi_surface" />
+            <stroke
+                android:width="1dp"
+                android:color="@color/homeapi_border" />
+        </shape>
+    </item>
+</ripple>

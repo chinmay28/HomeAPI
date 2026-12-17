@@ -6,6 +6,7 @@ import EntryDetail from './pages/EntryDetail';
 import Settings from './pages/Settings';
 import { SyncPrompt } from './components/SyncCard';
 import useKeyboardOpen from './useKeyboardOpen';
+import { announceAppSettings } from './nativeApp';
 import { APP_VERSION } from './version';
 import './App.css';
 
@@ -35,6 +36,13 @@ function App() {
   const showFab = !formOpen && location.pathname !== '/settings';
   // Tapping the developer mark throws the badge up full screen for a beat.
   const [devFlash, setDevFlash] = useState(false);
+
+  // Inside the Android app: this page has its own way into the app's
+  // settings (Settings → App settings), so the app need not draw one over
+  // it. Nothing happens in a browser.
+  useEffect(() => {
+    announceAppSettings();
+  }, []);
 
   useEffect(() => {
     if (!devFlash) return undefined;
