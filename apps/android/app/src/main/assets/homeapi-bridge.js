@@ -13,7 +13,10 @@
      way, then the app opens the phone's share sheet.
 
    It also says the page is inside the app, as window.homeapiApp, so the page
-   can offer the app's own settings. Nothing here runs on any other site. */
+   can offer the app's own settings — and, by calling settingsShown(), tell
+   the app it does, so the app draws no settings button of its own over it (a
+   page from an older server never calls it, and gets the app's). Nothing here
+   runs on any other site. */
 (function () {
   'use strict'
   if (window.homeapiApp) return
@@ -138,5 +141,7 @@
     // "remote": HomeAPI is on another machine; "on_phone": it is this phone.
     mode: "__HOMEAPI_MODE__",
     openSettings: function () { return call({ t: 'settings' }) },
+    // "This page has its own way into the app's settings."
+    settingsShown: function () { return call({ t: 'settings-shown' }) },
   })
 })()

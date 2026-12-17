@@ -55,11 +55,10 @@
     <string name="notify_stop">Stop</string>
 
     <!-- Settings -->
-    <string name="pref_cat_mode">How the app reaches HomeAPI</string>
-    <string name="pref_mode_switch">Run HomeAPI on this phone</string>
-    <string name="pref_mode_summary_phone">Full stack: the server and its database are on this phone. Turn off to open a HomeAPI that runs on another machine.</string>
-    <string name="pref_mode_summary_remote">Thin client: HomeAPI runs on another machine and this phone opens it. Turn on to run it here.</string>
-    <string name="pref_cat_remote">Server on another machine</string>
+    <string name="pref_cat_connection">Connection</string>
+    <string name="pref_mode_summary_phone">Full stack: the server and its database are on this phone.</string>
+    <string name="pref_mode_summary_remote">Thin client: HomeAPI runs on another machine, %1$s, and this phone opens it.</string>
+    <string name="pref_mode_switch_summary">Each mode keeps its own settings and data: switching changes only which HomeAPI the app opens.</string>
     <string name="pref_address">Server address</string>
     <string name="pref_servers">Servers</string>
     <string name="pref_servers_none">None yet. Tap to add one.</string>
@@ -109,13 +108,12 @@
     <string name="widget_updated">Read at %1$s · tap to refresh</string>
     <string name="widget_tap_retry">Tap to try again</string>
 
-    <!-- The strip above the page, and the launcher shortcut: one tap between the modes. -->
-    <string name="strip_on_phone">On this phone</string>
-    <string name="strip_server">Server: %1$s</string>
-    <string name="strip_switch">Switch</string>
-    <string name="strip_switch_to_phone">Switch to this phone</string>
-    <string name="strip_switch_to_server">Switch to %1$s</string>
-    <string name="strip_switch_to_new_server">Connect to a server</string>
+    <!-- The top of Settings, and the launcher shortcut: one tap between the modes. -->
+    <string name="mode_on_phone">On this phone</string>
+    <string name="mode_server">Server: %1$s</string>
+    <string name="mode_switch_to_phone">Switch to this phone</string>
+    <string name="mode_switch_to_server">Switch to %1$s</string>
+    <string name="mode_switch_to_new_server">Connect to a server</string>
     <string name="shortcut_phone_short">This phone</string>
     <string name="shortcut_new_server_short">A server</string>
 
@@ -133,7 +131,7 @@
     <string name="servers_entry">%1$d. %2$s</string>
     <string name="servers_name_hint">Name (optional), e.g. Kitchen Pi</string>
     <string name="servers_save">Save</string>
-    <string name="servers_last">The app needs at least one server to connect to. To stop using servers, turn on “Run HomeAPI on this phone” in the app\'s settings.</string>
+    <string name="servers_last">The app needs at least one server to connect to. To stop using servers, choose “Switch to this phone” at the top of the app\'s settings.</string>
     <string name="servers_found_title">Add a server found on this network</string>
     <string name="failover_permission_why">With two servers, the app can switch to the other when one stops answering. Allow notifications so it can tell you when it does.</string>
     <string name="failover_permission_allow">Allow</string>

@@ -12,6 +12,28 @@ manual run) whose version has no section fails. A heading must name the tag
 exactly. Work not yet released goes under `## Unreleased`, which never matches a
 version; rename it to the version when cutting the release.
 
+## v2026.12.31
+
+### Android app
+
+- **No strip above the page.** HomeAPI's page now fills the screen in both
+  modes. What the strip said and did moved to the top of *App settings*, under
+  **Connection**: which HomeAPI is open (*On this phone*, or *Server:* and its
+  name and address), the one-tap **Switch to this phone** / **Switch to
+  pi.local** (Settings closes and the other one opens), and *Servers*. The
+  launcher's switch shortcut stays, and switching still saves the mode and
+  nothing else.
+- **Settings is reachable against any server.** Besides the page's *App
+  settings* button and the launcher's **Settings** shortcut, a page that has
+  no button of its own — an older server's — gets a small, translucent gear
+  of the app's at the top of the page. A page that has one says so through the
+  app bridge (`settingsShown()`), and then the app draws nothing over it.
+
+### Web GUI
+
+- Inside the Android app, the page tells the app it has its own way into the
+  app's settings. Nothing changes in a browser.
+
 ## v2026.12.30
 
 ### Android app

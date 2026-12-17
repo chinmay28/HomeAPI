@@ -17,7 +17,6 @@ import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.SwitchPreferenceCompat
 import com.google.android.material.appbar.MaterialToolbar
 import io.github.chinmay28.homeapi.core.AppMode
-import io.github.chinmay28.homeapi.core.ModeChange
 import io.github.chinmay28.homeapi.core.ModeSwitch
 import io.github.chinmay28.homeapi.core.Origin
 import io.github.chinmay28.homeapi.core.ServerState
@@ -26,8 +25,14 @@ import io.github.chinmay28.homeapi.core.ServerState
  * The app's own settings — which server, and how the one on the phone runs.
  * Everything about the data itself is in HomeAPI's web GUI.
  *
- * Changes are saved as they are made; the main screen picks them up when it
- * comes back, restarting the server or reconnecting as needed.
+ * First comes where the data is: the mode the app is in (and the server in
+ * use), the one-tap switch to the other mode, and the server list. Switching
+ * from here closes Settings and opens the other mode, through the same intent
+ * as the launcher shortcut ([ModeShortcut.switchIntent]), so [MainActivity]
+ * decides and carries it out exactly as it does for the shortcut.
+ *
+ * Other changes are saved as they are made; the main screen picks them up
+ * when it comes back, restarting the server or reconnecting as needed.
  */
 class SettingsActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -69,29 +74,7 @@ class SettingsActivity : AppCompatActivity() {
             store = ConfigStore(requireContext())
             val canRunHere = LocalServer.available(requireContext())
 
-            // The mode itself lives under KEY_MODE, as ConfigStore reads it;
-            // the switch only shows it and writes it back.
-            val runOnPhone = findPreference<SwitchPreferenceCompat>(KEY_RUN_ON_PHONE)!!
-            runOnPhone.isChecked = store.load().mode == AppMode.ON_PHONE
-            runOnPhone.setOnPreferenceChangeListener { _, on ->
-                val target = if (on == true) AppMode.ON_PHONE else AppMode.REMOTE
-                when (ModeSwitch.check(target, store.load(), canRunHere)) {
-                    ModeChange.Unavailable -> {
-                        message(getString(R.string.setup_phone_unavailable))
-                        false
-                    }
-                    ModeChange.Apply -> {
-                        setMode(target)
-                        true
-                    }
-                    ModeChange.NeedsAddress -> {
-                        setMode(target)
-                        // A thin client with nowhere to go: ask where, now.
-                        startActivity(Intent(requireContext(), ServersActivity::class.java).putExtra(ServersActivity.EXTRA_ADD, true))
-                        true
-                    }
-                }
-            }
+            findPreference<Preference>(KEY_MODE_SWITCH)!!.setOnPreferenceClickListener { switchMode(); true }
 
             findPreference<Preference>(KEY_SERVERS)!!.setOnPreferenceClickListener {
                 startActivity(Intent(requireContext(), ServersActivity::class.java)); true
@@ -135,7 +118,7 @@ class SettingsActivity : AppCompatActivity() {
                 DevBadge.flash(requireActivity()); true
             }
 
-            showFor(store.load().mode)
+            showConnection()
         }
 
         override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -145,13 +128,46 @@ class SettingsActivity : AppCompatActivity() {
             listView.clipToPadding = false
         }
 
-        private fun setMode(m: AppMode) {
-            preferenceManager.sharedPreferences!!.edit().putString(ConfigStore.KEY_MODE, ConfigStore.modeValue(m)).apply()
-            showFor(m)
+        /**
+         * The one-tap switch, as the launcher shortcut makes it: the main
+         * screen saves the mode (and nothing else) or, with no server
+         * remembered, asks for one first. Settings closes either way, so
+         * what opens is the mode switched to.
+         */
+        private fun switchMode() {
+            val config = store.load()
+            val mode = config.mode ?: return
+            ModeSwitch.target(config, LocalServer.available(requireContext())) ?: return
+            startActivity(ModeShortcut.switchIntent(requireContext(), ModeSwitch.other(mode)))
+            requireActivity().finish()
+        }
+
+        /** Which HomeAPI the app opens, and where one tap goes from there. */
+        private fun showConnection() {
+            val ctx = requireContext()
+            val config = store.load()
+            val canRunHere = LocalServer.available(ctx)
+            findPreference<Preference>(KEY_MODE_CURRENT)!!.apply {
+                title = ModeShortcut.currentLabel(ctx, config)
+                val what = when (config.mode) {
+                    AppMode.ON_PHONE -> getString(R.string.pref_mode_summary_phone)
+                    else -> config.servers.active?.let { getString(R.string.pref_mode_summary_remote, it.origin.toString()) }
+                }
+                // A thin client on a phone that cannot run HomeAPI has no switch: say why.
+                summary = listOfNotNull(what, if (canRunHere) null else getString(R.string.setup_phone_unavailable))
+                    .joinToString("\n\n")
+            }
+            val target = ModeSwitch.target(config, canRunHere)
+            findPreference<Preference>(KEY_MODE_SWITCH)!!.apply {
+                isVisible = target != null
+                if (target != null) title = ModeShortcut.targetLabel(ctx, target)
+            }
+            showFor(config.mode)
         }
 
         override fun onResume() {
             super.onResume()
+            showConnection()
             // The list is edited on its own screen: say what it holds now.
             val list = store.load().servers
             findPreference<Preference>(KEY_SERVERS)!!.summary = when {
@@ -185,9 +201,7 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         private fun showFor(mode: AppMode?) {
-            val phone = mode == AppMode.ON_PHONE
-            findPreference<PreferenceCategory>("cat_remote")!!.isVisible = !phone
-            findPreference<PreferenceCategory>("cat_phone")!!.isVisible = phone
+            findPreference<PreferenceCategory>("cat_phone")!!.isVisible = mode == AppMode.ON_PHONE
         }
 
         private fun showLog() {
@@ -215,7 +229,8 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         private companion object {
-            const val KEY_RUN_ON_PHONE = "run_on_phone"
+            const val KEY_MODE_CURRENT = "mode_current"
+            const val KEY_MODE_SWITCH = "mode_switch"
             const val KEY_SERVERS = "servers_screen"
         }
     }

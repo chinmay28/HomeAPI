@@ -40,6 +40,7 @@ class PageBridge(
     private val origin: Origin,
     private val mode: AppMode,
     private val onOpenSettings: () -> Unit,
+    private val onSettingsShown: () -> Unit,
 ) : WebViewCompat.WebMessageListener {
 
     private val main = Handler(Looper.getMainLooper())
@@ -99,6 +100,10 @@ class PageBridge(
             is BridgeRequest.Hello -> reply(BridgeReply.ok(request.re, "platform" to "android", "mode" to ConfigStore.modeValue(mode), "version" to BuildConfig.VERSION_NAME))
             is BridgeRequest.OpenSettings -> {
                 onOpenSettings()
+                reply(BridgeReply.ok(request.re))
+            }
+            is BridgeRequest.SettingsShown -> {
+                main.post(onSettingsShown)
                 reply(BridgeReply.ok(request.re))
             }
             is BridgeRequest.Fetch -> {

@@ -1,6 +1,7 @@
 package io.github.chinmay28.homeapi.core
 
 import org.json.JSONObject
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -10,6 +11,7 @@ class BridgeTest {
     fun parsesEachMessage() {
         assertEquals(BridgeRequest.Hello(1), BridgeRequest.parse("""{"t":"hello","re":1}""").getOrThrow())
         assertEquals(BridgeRequest.OpenSettings(0), BridgeRequest.parse("""{"t":"settings"}""").getOrThrow())
+        assertEquals(BridgeRequest.SettingsShown(8), BridgeRequest.parse("""{"t":"settings-shown","re":8}""").getOrThrow())
         assertEquals(
             BridgeRequest.Begin(2, "a.pdf", "application/pdf", 10, TransferAction.SAVE),
             BridgeRequest.parse("""{"t":"begin","re":2,"name":"a.pdf","mime":"application/pdf","size":10,"action":"save"}""").getOrThrow(),
@@ -49,5 +51,33 @@ class BridgeTest {
         assertEquals(false, err.getBoolean("ok"))
         assertEquals("no", err.getString("error"))
         assertEquals(true, err.getBoolean("cancelled"))
+    }
+
+    /**
+     * The other half of the contract: every message type the page's script
+     * sends is one this side reads, and the script offers the page the
+     * announcement [SettingsButton] waits for.
+     */
+    @Test
+    fun theBridgeScriptSendsOnlyWhatIsRead() {
+        val js = generateSequence(File("").absoluteFile) { it.parentFile }
+            .map { File(it, "app/src/main/assets/homeapi-bridge.js") }
+            .firstOrNull { it.isFile }
+            ?.readText()
+            ?: return // :core built outside the repository
+        val sent = Regex("""\bt:\s*'([a-z-]+)'""").findAll(js).map { it.groupValues[1] }.toSet()
+        assertTrue("no messages found in the script", sent.isNotEmpty())
+        for (t in sent) {
+            val extra = when (t) {
+                "begin" -> ""","size":0,"action":"save""""
+                "chunk" -> ""","id":"t1","seq":0,"data":"""""
+                "end", "abort" -> ""","id":"t1""""
+                "fetch" -> ""","url":"http://h/z""""
+                else -> ""
+            }
+            assertTrue("the app cannot read \"$t\"", BridgeRequest.parse("""{"t":"$t","re":1$extra}""").isSuccess)
+        }
+        assertTrue("settings-shown" in sent)
+        assertTrue("the page is not offered settingsShown()", Regex("""settingsShown:\s*function""").containsMatchIn(js))
     }
 }

@@ -9,15 +9,14 @@ sealed interface ModeChange {
     data object Unavailable : ModeChange
 
     /**
-     * Thin client with no server in the list yet. In Settings the mode is
-     * still saved — the other mode's settings are kept either way — and the
-     * address asked for there; the one-tap switch instead opens the address
+     * Thin client with no server in the list yet. The one-tap switch (at
+     * the top of Settings, or the launcher shortcut) opens the address
      * screen and changes nothing until an address is given.
      */
     data object NeedsAddress : ModeChange
 }
 
-/** Where the one-tap switch (the strip above the page, the launcher shortcut) leads. */
+/** Where the one-tap switch (the top of Settings, the launcher shortcut) leads. */
 sealed interface SwitchTarget {
     /** HomeAPI on this phone. */
     data object Phone : SwitchTarget
@@ -31,8 +30,8 @@ sealed interface SwitchTarget {
 
 /**
  * Every decision behind switching modes, kept here so it is the same wherever
- * the switch is offered — Settings, the strip above the page, the launcher
- * shortcut — and can be tested without Android.
+ * the switch is offered — the top of Settings, the launcher shortcut — and
+ * can be tested without Android.
  */
 object ModeSwitch {
     fun check(target: AppMode, config: AppConfig, canRunHere: Boolean): ModeChange = when (target) {
@@ -62,7 +61,7 @@ object ModeSwitch {
         if (config.mode == target) null else check(target, config, canRunHere)
 
     /**
-     * How a server is named on the strip and the shortcut: its host, with
+     * How a server is named in Settings and on the shortcut: its host, with
      * the port only when it is not one the address would be typed without.
      */
     fun serverName(o: Origin): String {

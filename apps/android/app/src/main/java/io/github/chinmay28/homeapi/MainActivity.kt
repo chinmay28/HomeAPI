@@ -48,7 +48,7 @@ import io.github.chinmay28.homeapi.core.NavigationPolicy
 import io.github.chinmay28.homeapi.core.Origin
 import io.github.chinmay28.homeapi.core.ProbeFailure
 import io.github.chinmay28.homeapi.core.ServerState
-import io.github.chinmay28.homeapi.core.SwitchTarget
+import io.github.chinmay28.homeapi.core.SettingsButton
 
 /**
  * The app: HomeAPI's own web GUI, in a web view, from whichever server the
@@ -60,8 +60,12 @@ import io.github.chinmay28.homeapi.core.SwitchTarget
  * not: a file picker for import, Downloads for export, the share sheet, and
  * the phone's browser for links that leave the server.
  *
- * A one-line strip above the page says which HomeAPI this is and switches to
- * the other one in a tap, as the launcher shortcut does ([ModeShortcut]).
+ * Nothing is drawn above the page. Which HomeAPI this is, and the switch to
+ * the other one, are at the top of the app's Settings and in the launcher
+ * shortcut ([ModeShortcut]). Settings is reached from the page's own App
+ * settings button, the launcher's Settings shortcut, or — over a page that
+ * has no such button, an older server's — a small button of the app's own
+ * ([SettingsButton]).
  *
  * Connected to a list of two servers or more, it watches the one in use
  * ([FailoverMonitor], whose rules are core's [Failover]) and moves to the next
@@ -79,12 +83,21 @@ class MainActivity : AppCompatActivity(), FailoverMonitor.Listener {
     private lateinit var statusProgress: ProgressBar
     private lateinit var statusButtons: LinearLayout
     private lateinit var fullscreen: FrameLayout
-    private lateinit var strip: View
-    private lateinit var stripRule: View
+    private lateinit var settingsFallback: View
 
     private var bridge: PageBridge? = null
     private var unobserve: (() -> Unit)? = null
     private var loaded = false
+
+    /** The page said it has its own App settings button (since it last started loading). */
+    private var pageAnnounced = false
+
+    /** The page finished loading at least [SettingsButton.GRACE_MS] ago and has not started again. */
+    private var settingsGraceOver = false
+    private val settingsGrace = Runnable {
+        settingsGraceOver = true
+        drawSettingsButton()
+    }
     private var customView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
     private var pendingFiles: ValueCallback<Array<Uri>>? = null
@@ -148,10 +161,9 @@ class MainActivity : AppCompatActivity(), FailoverMonitor.Listener {
         fullscreen = findViewById(R.id.fullscreen)
         findViewById<View>(R.id.retry).setOnClickListener { retry() }
         findViewById<View>(R.id.settings).setOnClickListener { openSettings() }
-        strip = findViewById(R.id.mode_strip)
-        stripRule = findViewById(R.id.mode_strip_rule)
-        findViewById<View>(R.id.mode_switch).setOnClickListener { switchOnce() }
-        showMode()
+        settingsFallback = findViewById(R.id.settings_fallback)
+        settingsFallback.setOnClickListener { openSettings() }
+        ModeShortcut.update(this, config)
         if (askForAddress) askForServer()
         savedInstanceState?.getString(STATE_NOTICE)?.let { showFailoverNotice(it) }
 
@@ -298,39 +310,8 @@ class MainActivity : AppCompatActivity(), FailoverMonitor.Listener {
             EntryWidgetProvider.refreshAll(this)
             recreate()
         } else {
-            showMode()
-        }
-    }
-
-    // --- switching modes in one tap ---
-
-    /** The strip's words and button, and the launcher shortcut, for the mode the app is in. */
-    private fun showMode() {
-        val target = ModeSwitch.target(config, LocalServer.available(this))
-        findViewById<TextView>(R.id.mode_label).text = ModeShortcut.currentLabel(this, config)
-        findViewById<View>(R.id.mode_switch).apply {
-            visibility = if (target == null) View.GONE else View.VISIBLE
-            contentDescription = target?.let { ModeShortcut.targetLabel(this@MainActivity, it) }
-        }
-        ModeShortcut.update(this, config)
-    }
-
-    /**
-     * The strip's Switch: to the other mode, keeping both modes' settings and
-     * data as they are. With no server remembered, the address screen first;
-     * Back from it leaves the app as it was.
-     */
-    private fun switchOnce() {
-        val mode = config.mode ?: return
-        when (ModeSwitch.target(config, LocalServer.available(this))) {
-            SwitchTarget.NewServer -> askForServer()
-            null -> Unit
-            else -> {
-                val target = ModeSwitch.other(mode)
-                if (ModeSwitch.check(target, config, LocalServer.available(this)) != ModeChange.Apply) return
-                store.save(store.load().copy(mode = target))
-                applyChanges()
-            }
+            // The launcher shortcut's label names the server in use.
+            ModeShortcut.update(this, config)
         }
     }
 
@@ -339,6 +320,7 @@ class MainActivity : AppCompatActivity(), FailoverMonitor.Listener {
     }
 
     override fun onDestroy() {
+        if (::web.isInitialized) web.removeCallbacks(settingsGrace)
         monitor?.close()
         monitor = null
         unobserve?.invoke()
@@ -417,13 +399,18 @@ class MainActivity : AppCompatActivity(), FailoverMonitor.Listener {
         // Says which app and build is asking, in the server's request log.
         web.settings.userAgentString = web.settings.userAgentString + " HomeAPIApp/" + BuildConfig.VERSION_NAME
 
-        bridge = PageBridge(this, o, config.mode ?: AppMode.REMOTE, ::openSettings).also { it.install(web) }
+        bridge = PageBridge(this, o, config.mode ?: AppMode.REMOTE, ::openSettings, ::onSettingsShown).also { it.install(web) }
 
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                 route(request.url.toString())
 
             override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                // A new document: whatever the last one announced is gone with it.
+                pageAnnounced = false
+                settingsGraceOver = false
+                web.removeCallbacks(settingsGrace)
+                drawSettingsButton()
                 bridge?.onPageStarted(view, url)
             }
 
@@ -432,6 +419,8 @@ class MainActivity : AppCompatActivity(), FailoverMonitor.Listener {
                     loaded = true
                     monitor?.pageLoaded()
                     hideStatus()
+                    web.removeCallbacks(settingsGrace)
+                    web.postDelayed(settingsGrace, SettingsButton.GRACE_MS)
                 }
             }
 
@@ -508,8 +497,7 @@ class MainActivity : AppCompatActivity(), FailoverMonitor.Listener {
                 customViewCallback = callback
                 fullscreen.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
                 fullscreen.visibility = View.VISIBLE
-                strip.visibility = View.GONE
-                stripRule.visibility = View.GONE
+                settingsFallback.visibility = View.GONE
                 WindowInsetsControllerCompat(window, window.decorView).apply {
                     hide(WindowInsetsCompat.Type.systemBars())
                     systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -591,9 +579,8 @@ class MainActivity : AppCompatActivity(), FailoverMonitor.Listener {
         val v = customView ?: return
         fullscreen.removeView(v)
         fullscreen.visibility = View.GONE
-        strip.visibility = View.VISIBLE
-        stripRule.visibility = View.VISIBLE
         customView = null
+        drawSettingsButton()
         customViewCallback?.onCustomViewHidden()
         customViewCallback = null
         WindowInsetsControllerCompat(window, window.decorView).show(WindowInsetsCompat.Type.systemBars())
@@ -604,6 +591,20 @@ class MainActivity : AppCompatActivity(), FailoverMonitor.Listener {
         startActivity(Intent(this, SettingsActivity::class.java))
     }
 
+    // --- the app's own settings button, over a page without one ---
+
+    private fun onSettingsShown() {
+        pageAnnounced = true
+        drawSettingsButton()
+    }
+
+    /** Draws what [SettingsButton] decides; never over the status panel or a full-screen video. */
+    private fun drawSettingsButton() {
+        if (!::settingsFallback.isInitialized) return
+        val pageUp = loaded && settingsGraceOver && statusPanel.visibility != View.VISIBLE && customView == null
+        settingsFallback.visibility = if (SettingsButton.showFallback(pageUp, pageAnnounced)) View.VISIBLE else View.GONE
+    }
+
     // --- the panel in front of the page ---
 
     private fun showWaiting(text: String) {
@@ -612,6 +613,7 @@ class MainActivity : AppCompatActivity(), FailoverMonitor.Listener {
         statusText.text = text
         statusDetail.visibility = View.GONE
         statusButtons.visibility = View.GONE
+        drawSettingsButton()
     }
 
     private fun showProblem(text: String, detail: String?, retry: Boolean) {
@@ -623,11 +625,13 @@ class MainActivity : AppCompatActivity(), FailoverMonitor.Listener {
         statusButtons.visibility = View.VISIBLE
         findViewById<View>(R.id.retry).visibility = if (retry) View.VISIBLE else View.GONE
         if (::web.isInitialized) web.visibility = View.INVISIBLE
+        drawSettingsButton()
     }
 
     private fun hideStatus() {
         statusPanel.visibility = View.GONE
         web.visibility = View.VISIBLE
+        drawSettingsButton()
     }
 
     private companion object {

@@ -48,30 +48,37 @@ bottom is the developer's mark; tap it to see it full screen.
 
 ## Switching between the two
 
-A thin strip above the page always says which HomeAPI is open — **On this
-phone**, or **Server:** and the server's name — and its **Switch** goes to the
-other one in a tap. Long-press the app's icon for the same switch, labelled with
-where it goes (**Switch to this phone**, **Switch to pi.local**), beside
-**Settings**.
+The page fills the screen; the app puts nothing above it. Which HomeAPI is
+open is the first thing in the app's settings, under **Connection** — **On
+this phone**, or **Server:** and the server's name — with the switch to the
+other one right below it, labelled with where it goes (**Switch to this
+phone**, **Switch to pi.local**). Tapping it closes the settings and opens the
+other one. Long-press the app's icon for the same switch, beside **Settings**.
 
 Switching keeps both sides as they are: the list of servers, and which one is
 in use, is remembered while you use the phone, and the phone's database is untouched while you use a
 server. Switching to the phone starts HomeAPI there; switching away stops it,
-as the setting below does. If no server has been set yet, Switch first asks for
-one (with **Find on this network**); Back from there leaves you on the phone.
-On a phone that cannot run HomeAPI there is nothing to switch to, so the strip
-shows only the server.
+as the setting below does. If no server has been set yet, the switch reads
+**Connect to a server** and first asks for one (with **Find on this
+network**); Back from there leaves you on the phone. On a phone that cannot
+run HomeAPI there is nothing to switch to, so the settings show only the
+server, and say why.
 
 ## Settings
 
 The app's settings are behind **App settings** on HomeAPI's Settings page (shown
-only inside the app), and behind a long press on the app's icon, which works
-whatever the server offers.
+only inside the app), and behind a long press on the app's icon (**Settings**),
+which works whatever the server offers. A server from before that button —
+an older HomeAPI whose page has none — gets a small, translucent gear of the
+app's own at the top of the page, in the middle of HomeAPI's header; tap it
+for the same settings. A page that has its own button tells the app so, and
+then the app draws nothing over it.
 
 | Setting | Mode | What it does |
 |---|---|---|
-| Run HomeAPI on this phone | both | Full stack when on, thin client when off. If no server address is set yet, the app asks for one as you switch. Each mode keeps its own settings. |
-| Servers | thin client | The servers the app can open, in the order it fails over, and which one is in use — see [More than one server](#more-than-one-server-and-failover). |
+| On this phone / Server: *name* | both | Which HomeAPI the app opens: full stack (on this phone) or thin client (a server elsewhere, with its address). |
+| Switch to this phone / Switch to *server* / Connect to a server | both | The other mode, in one tap; Settings closes and it opens. If no server address is set yet, the app asks for one first. Each mode keeps its own settings and data. |
+| Servers | both | The servers the app can open, in the order it fails over, and which one is in use — see [More than one server](#more-than-one-server-and-failover). |
 | Serve other devices on this network | full stack | Off: only this phone can reach the API. On: the server listens on every interface, so `curl http://<phone's address>:9999/api/entries` works from a laptop, a script or a Minion display on the same Wi-Fi, and other HomeAPI apps can find the phone. HomeAPI has no password and plain HTTP is not encrypted — turn this on only on a network you trust, as with any HomeAPI server. |
 | Keep running when the app is closed | full stack | Off: HomeAPI stops when you leave the app. On: it keeps serving other devices and the widget; a notification says it is running and has a **Stop** button. |
 | Name on the network | full stack | What other HomeAPI apps list this phone as. The phone's own name unless you change it. |

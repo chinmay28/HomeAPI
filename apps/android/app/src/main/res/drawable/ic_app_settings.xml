@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A gear: the app's own settings button, drawn over a page that has none
+     (MainActivity, core/SettingsButton). Hand-drawn, the same figure as the
+     web GUI's GearIcon (frontend/src/App.js) so the two read as one. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M12,8.75a3.25,3.25 0,1 1,0 6.5a3.25,3.25 0,1 1,0 -6.5z"
+        android:strokeWidth="2"
+        android:strokeColor="#FF000000" />
+    <path
+        android:pathData="M12,2.5v2.2M12,19.3v2.2M4.6,4.6l1.6,1.6M17.8,17.8l1.6,1.6M2.5,12h2.2M19.3,12h2.2M4.6,19.4l1.6,-1.6M17.8,6.2l1.6,-1.6"
+        android:strokeLineCap="round"
+        android:strokeWidth="2"
+        android:strokeColor="#FF000000" />
+</vector>

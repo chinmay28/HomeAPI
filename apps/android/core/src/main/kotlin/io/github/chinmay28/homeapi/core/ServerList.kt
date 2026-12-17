@@ -5,7 +5,7 @@ import org.json.JSONObject
 
 /** One server in "Connect to a server": where it is, and what the person calls it. */
 data class ServerEntry(val origin: Origin, val name: String = "") {
-    /** What the app calls it on the strip and in notices: the name, else the host. */
+    /** What the app calls it in Settings and in notices: the name, else the host. */
     val label: String get() = name.ifBlank { ModeSwitch.serverName(origin) }
 
     /** Name and address, for the journal and the list: "Pi (http://pi.local:9999)". */
