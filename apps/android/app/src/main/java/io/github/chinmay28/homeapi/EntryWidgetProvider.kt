@@ -19,9 +19,11 @@ import java.util.concurrent.Executors
 /**
  * The home-screen widget: one entry's value, pinned by key — a watchlist, a
  * note, a config value a script keeps current — read from whichever server
- * the app is set to. Tapping it reads it again; Android also refreshes it
- * every half hour (the shortest period a widget may ask for), and the app
- * refreshes every widget when the server on the phone comes up.
+ * the app is set to (in a list of servers, the one in use, so it follows a
+ * failover). Tapping it reads it again; Android also refreshes it every half
+ * hour (the shortest period a widget may ask for), and the app refreshes
+ * every widget when the server on the phone comes up or the server in use
+ * changes.
  *
  * What it asks and how the answer reads is [EntryWidget]; this is the glue.
  */

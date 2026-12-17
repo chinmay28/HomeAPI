@@ -12,6 +12,27 @@ manual run) whose version has no section fails. A heading must name the tag
 exactly. Work not yet released goes under `## Unreleased`, which never matches a
 version; rename it to the version when cutting the release.
 
+## v2026.12.30
+
+### Android app
+
+- **More than one server.** *App settings › Servers* holds a list instead of
+  one address: add, name, edit, reorder and remove servers, and pick the one
+  to use. An address saved by an earlier version becomes the list's only
+  entry.
+- **Automatic failover.** With two servers or more, the app checks the one in
+  use every 15 seconds while it is open; after two failed checks in a row it
+  opens the next server in the list that answers, and says so on screen and in
+  a notification (*Server failover* channel). If none answers it says so once
+  and keeps trying all of them. It never switches back by itself: pick the
+  server in the list to go back. With a single server nothing is announced,
+  but the app now reopens it by itself once it answers again after a failed
+  load.
+- **Failover history** keeps the last 20 automatic switches — when, from
+  where, to where and why — with a Clear action.
+- The home-screen widget reads from the server in use, so it follows a
+  failover.
+
 ## v2026.12.29
 
 ### Sync

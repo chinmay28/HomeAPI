@@ -55,6 +55,20 @@
             </intent-filter>
         </activity>
 
+        <!-- Connect to a server: the list failover follows, and its journal. -->
+        <activity
+            android:name=".ServersActivity"
+            android:exported="false"
+            android:label="@string/servers_title"
+            android:theme="@style/Theme.HomeAPI.Settings"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".FailoverHistoryActivity"
+            android:exported="false"
+            android:label="@string/failover_history"
+            android:theme="@style/Theme.HomeAPI.Settings" />
+
         <!-- "Save to Downloads" at the front of the share sheet. Exported
              because the share sheet launches it, but it copies only from the
              app's own FileProvider (see SaveToDownloadsActivity). -->

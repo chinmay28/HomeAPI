@@ -35,14 +35,18 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.google.android.material.snackbar.Snackbar
 import io.github.chinmay28.homeapi.core.AcceptTypes
 import io.github.chinmay28.homeapi.core.AppConfig
 import io.github.chinmay28.homeapi.core.AppMode
+import io.github.chinmay28.homeapi.core.Failover
+import io.github.chinmay28.homeapi.core.FailoverEvent
 import io.github.chinmay28.homeapi.core.ModeChange
 import io.github.chinmay28.homeapi.core.ModeSwitch
 import io.github.chinmay28.homeapi.core.Navigation
 import io.github.chinmay28.homeapi.core.NavigationPolicy
 import io.github.chinmay28.homeapi.core.Origin
+import io.github.chinmay28.homeapi.core.ProbeFailure
 import io.github.chinmay28.homeapi.core.ServerState
 import io.github.chinmay28.homeapi.core.SwitchTarget
 
@@ -58,8 +62,12 @@ import io.github.chinmay28.homeapi.core.SwitchTarget
  *
  * A one-line strip above the page says which HomeAPI this is and switches to
  * the other one in a tap, as the launcher shortcut does ([ModeShortcut]).
+ *
+ * Connected to a list of two servers or more, it watches the one in use
+ * ([FailoverMonitor], whose rules are core's [Failover]) and moves to the next
+ * that answers when it stops answering, saying so here and in a notification.
  */
-class MainActivity : AppCompatActivity() {
+class MainActivity : AppCompatActivity(), FailoverMonitor.Listener {
     private lateinit var store: ConfigStore
     private lateinit var config: AppConfig
     private var origin: Origin? = null
@@ -80,6 +88,10 @@ class MainActivity : AppCompatActivity() {
     private var customView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
     private var pendingFiles: ValueCallback<Array<Uri>>? = null
+    private var monitor: FailoverMonitor? = null
+
+    /** A failover's notice, carried across the recreate that opens the new server. */
+    private var pendingNotice: String? = null
 
     private val pickFiles = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val cb = pendingFiles ?: return@registerForActivityResult
@@ -141,6 +153,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.mode_switch).setOnClickListener { switchOnce() }
         showMode()
         if (askForAddress) askForServer()
+        savedInstanceState?.getString(STATE_NOTICE)?.let { showFailoverNotice(it) }
 
         // The page lays itself out for the screen it is given; the bars and
         // the keyboard are kept out of it here.
@@ -191,6 +204,79 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         if (!::config.isInitialized || !config.configured) return
         applyChanges()
+        watch()
+    }
+
+    override fun onPause() {
+        monitor?.stop()
+        super.onPause()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        pendingNotice?.let { outState.putString(STATE_NOTICE, it) }
+    }
+
+    // --- failover between the servers in the list ---
+
+    /**
+     * Watches the server in use while the page is on screen, only when
+     * connecting to a server (never the phone's own). With one server there
+     * is nowhere to fail over to: it is only reopened by itself once it
+     * answers again after a failed load. A changed list starts a fresh watch.
+     */
+    private fun watch() {
+        val list = config.servers
+        val wanted = config.mode == AppMode.REMOTE && origin != null && !list.isEmpty()
+        if (!wanted || monitor?.list != list) {
+            monitor?.close()
+            monitor = if (wanted) FailoverMonitor(list, this) else null
+        }
+        if (!isFinishing) monitor?.start()
+    }
+
+    override fun onFailover(to: Int, event: FailoverEvent) {
+        val list = config.servers
+        val target = list.entries.getOrNull(to) ?: return
+        val from = list.active?.label ?: event.from
+        store.saveJournal(store.journal().add(event))
+        // Saved like a pick in the list; the stored list is the one being watched.
+        val stored = store.load().servers
+        val at = stored.indexOf(target.origin)
+        if (at < 0) return
+        store.saveServers(stored.use(at))
+        val text = getString(R.string.failover_switched, from, target.label)
+        FailoverNotice.post(this, text)
+        // The new server's start page, not the same path: ids are each server's own.
+        pendingNotice = text
+        applyChanges()
+    }
+
+    override fun onNoneReachable(event: FailoverEvent) {
+        store.saveJournal(store.journal().add(event))
+        val name = config.servers.active?.label ?: event.from
+        val text = getString(R.string.failover_none, name)
+        FailoverNotice.post(this, text)
+        loaded = false
+        showProblem(getString(R.string.cannot_reach, origin.toString()), getString(R.string.failover_none_detail), retry = true)
+        showFailoverNotice(text)
+    }
+
+    override fun onRecovered() = load()
+
+    private fun showFailoverNotice(text: String) {
+        Snackbar.make(findViewById(R.id.root), text, Snackbar.LENGTH_LONG)
+            .setAction(R.string.failover_history) { startActivity(Intent(this, FailoverHistoryActivity::class.java)) }
+            .show()
+    }
+
+    /** A web view load error, in the probe's words. */
+    private fun loadFailure(error: WebResourceError): ProbeFailure = when (error.errorCode) {
+        WebViewClient.ERROR_TIMEOUT -> ProbeFailure.TimedOut
+        WebViewClient.ERROR_CONNECT -> ProbeFailure.Refused
+        WebViewClient.ERROR_HOST_LOOKUP -> ProbeFailure.NameNotFound
+        WebViewClient.ERROR_FAILED_SSL_HANDSHAKE -> ProbeFailure.Certificate
+        else -> ProbeFailure.Other(error.description?.toString().orEmpty())
     }
 
     /**
@@ -253,6 +339,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        monitor?.close()
+        monitor = null
         unobserve?.invoke()
         bridge?.close()
         if (::web.isInitialized) {
@@ -301,6 +389,7 @@ class MainActivity : AppCompatActivity() {
             LocalServer.restart(this)
         } else {
             load()
+            monitor?.retryNow()
         }
     }
 
@@ -341,6 +430,7 @@ class MainActivity : AppCompatActivity() {
             override fun onPageFinished(view: WebView, url: String) {
                 if (o.contains(url) && statusButtons.visibility != View.VISIBLE) {
                     loaded = true
+                    monitor?.pageLoaded()
                     hideStatus()
                 }
             }
@@ -349,6 +439,7 @@ class MainActivity : AppCompatActivity() {
                 if (!request.isForMainFrame) return
                 loaded = false
                 showProblem(getString(R.string.cannot_reach, o.toString()), error.description?.toString(), retry = true)
+                monitor?.pageFailed(loadFailure(error))
             }
 
             @SuppressLint("WebViewClientOnReceivedSslError")
@@ -356,6 +447,7 @@ class MainActivity : AppCompatActivity() {
                 handler.cancel()
                 loaded = false
                 showProblem(getString(R.string.bad_certificate, o.toString()), null, retry = true)
+                monitor?.pageFailed(ProbeFailure.Certificate)
             }
         }
 
@@ -536,5 +628,9 @@ class MainActivity : AppCompatActivity() {
     private fun hideStatus() {
         statusPanel.visibility = View.GONE
         web.visibility = View.VISIBLE
+    }
+
+    private companion object {
+        const val STATE_NOTICE = "failover_notice"
     }
 }

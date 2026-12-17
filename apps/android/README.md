@@ -32,6 +32,48 @@ differ in one thing, the origin the web view opens: the configured server, or
 `http://127.0.0.1:<port>`. The bridge, downloads, navigation rules and the
 widget are the same code keyed on that origin.
 
+## A list of servers, and failover
+
+"Connect to a server" holds an ordered list, not one address
+(`core/ServerList`: add, edit, remove, move, use; addresses read by
+`Origin.parse` as the single address always was; the same origin twice is
+refused; the last entry stays while in server mode). It is kept in the
+preferences as JSON (`ConfigStore.KEY_SERVERS`, with the index of the server
+in use); before the first save it is restored from the old single
+`server_address`, which `ConfigStore` still writes — as the server in use —
+so an older build reading the same preferences finds a server. The phone's
+own server is never an entry. Everything keyed on "the origin" — the web
+view's lock, the bridge, downloads, the widget — is the active entry's, and a
+change of active entry reopens the page (`recreate()`), re-locking it.
+
+Failover is `core/Failover`, a state machine with no threads or I/O, fed probe
+outcomes by `FailoverMonitor` (a main-thread `Handler` tick every 15 s and one
+probe thread, started in `onResume`, stopped in `onPause`, only in server mode
+with at least one entry). The probe is `core/HealthProbe`: `GET /api/health`
+with plain `HttpURLConnection` (5 s connect, 5 s read, no redirects) read by
+`core/Health`, its failures named in plain words (`ProbeFailure`); its test
+runs it against real local HTTP servers — healthy, another app, 503, a
+redirect, a closed port, one that never answers. The rules, each a test case:
+two failed probes in a row give the server in use up (a main-frame load error
+in the web view counts as one and asks for a re-probe at once); the others are
+probed in list order and the first healthy one is opened at its start page
+(ids are each server's own) and made active, the list never reordered; when
+none answers that is announced once and every tick then probes all entries;
+the server in use answering again just reopens it, unjournalled; no automatic
+fail-back (`Failover.FAIL_BACK`, one line to change). With one server the
+monitor still runs but the policy only acts after a failed page load: no
+announcement, no journal, the usual *Cannot reach*, and the page reopened at
+the first tick whose probe it answers. A switch made by the person is not
+a failover and is not journalled.
+
+Every automatic switch is announced in a Snackbar (with *Failover history* as
+its action; carried across the `recreate()` in the saved state) and a
+notification on the *Server failover* channel (`FailoverNotice`; the
+POST_NOTIFICATIONS question is asked when a second server is saved).
+`core/FailoverJournal` keeps the last 20 events, newest first, as JSON in the
+preferences, and reads a corrupt one as empty; `FailoverHistoryActivity`
+shows it with Clear. The list is `ServersActivity`, opened from Settings.
+
 ## Switching in one tap
 
 A one-line strip above the web view (in `activity_main.xml`, never over the
@@ -43,9 +85,11 @@ the app back. Where one tap goes from each state, and the labels' server name,
 are `core/ModeSwitch` (`target`, `request`, `serverName`), tested. A switch saves
 the mode and goes through the same path as a change in Settings
 (`MainActivity.applyChanges`: the phone's server started or stopped, the page
-reopened); neither mode's settings or data are touched. With no server address
-remembered, the switch opens `SetupActivity` with only the server card
-(`EXTRA_FOR_SERVER`): Continue switches, Back leaves the phone mode unchanged.
+reopened); neither mode's settings or data are touched — the server list and
+its server in use are kept while on the phone. With no server remembered (an
+empty list), the switch opens `SetupActivity` with only the server card
+(`EXTRA_FOR_SERVER`): Continue adds the address (or picks the entry that has
+it) and switches, Back leaves the phone mode unchanged.
 
 ## The server on the phone
 
@@ -168,13 +212,15 @@ of `frontend/public/dev-badge*.png`.
 apps/android/
 ├── core/   plain Kotlin, JVM-tested, no Android:
 │           Origin, NavigationPolicy, AppConfig, ModeSwitch (+ the one-tap
-│           switch's target), ServerLaunch
+│           switch's target), ServerList, Failover, FailoverJournal,
+│           HealthProbe, ServerLaunch
 │           (+ MachineName), ServerSupervisor (+ RestartPolicy, StaleServers),
 │           Health, Bridge, Transfers, FileNames, AcceptTypes,
 │           DiscoveryProtocol, EntryWidget, DevFlash
 └── app/    the Android shell: MainActivity, PageBridge + assets/homeapi-bridge.js,
             ServerService + LocalServer, Downloads, Sharing,
             SaveToDownloadsActivity, SetupActivity, SettingsActivity, ModeShortcut,
+            ServersActivity, FailoverHistoryActivity, FailoverMonitor, FailoverNotice,
             LanDiscovery, EntryWidgetProvider + EntryWidgetConfigActivity,
             DevBadge, ConfigStore
 ```

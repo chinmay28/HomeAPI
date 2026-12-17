@@ -179,6 +179,12 @@ timetzdata`, packaged as `libhomeapi.so`). Every decision it makes lives in
 - Icons are generated (`make icons`); never hand-edit a `mipmap-*` PNG,
   `ic_launcher.xml` or `ic_launcher_background.xml`. `ic_stat_homeapi.xml` and
   `ic_launcher_monochrome.xml` are hand-drawn silhouettes of the SVG.
+- "Connect to a server" is an ordered list (`core/ServerList`), and failover
+  between its entries is `core/Failover` (a pure state machine) fed by
+  `HealthProbe` against `/api/health`; `:app`'s `FailoverMonitor` only runs the
+  timer and the probes. Keep every failover rule in `Failover` with a test, the
+  phone's own server out of the list, and `server_address` still written (as
+  the server in use) so an older build reading the preferences finds a server.
 - Use `--no-daemon --max-workers=2` on shared build machines.
 
 ## Code Style
