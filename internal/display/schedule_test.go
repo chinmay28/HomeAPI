@@ -58,15 +58,66 @@ func TestNextWake_DST(t *testing.T) {
 		{
 			name:      "fractional seconds round up",
 			s:         twice,
-			now:       time.Date(2026, 11, 3, 7, 14, 0, 500_000_000, la),
+			now:       time.Date(2026, 11, 3, 6, 44, 59, 500_000_000, la),
 			wantNext:  time.Date(2026, 11, 3, 7, 15, 0, 0, la),
-			wantSleep: 60,
+			wantSleep: 30*60 + 1,
 		},
 		{
-			name:      "clamped to the minimum",
+			// The RC clock ran fast and the 19:15 wake came at 19:10: that
+			// wake serves 19:15, so the next one is tomorrow's 07:15, not
+			// 19:15 again five minutes later (a second wake per slot).
+			name:      "early wake serves its own slot",
 			s:         twice,
-			now:       time.Date(2026, 11, 3, 7, 14, 59, 0, la),
-			wantNext:  time.Date(2026, 11, 3, 7, 15, 59, 0, la),
+			now:       time.Date(2026, 12, 13, 19, 10, 0, 0, la),
+			wantNext:  time.Date(2026, 12, 14, 7, 15, 0, 0, la),
+			wantSleep: 12*3600 + 5*60,
+		},
+		{
+			name:      "early wake just inside the tolerance",
+			s:         twice,
+			now:       time.Date(2026, 12, 13, 18, 45, 1, 0, la),
+			wantNext:  time.Date(2026, 12, 14, 7, 15, 0, 0, la),
+			wantSleep: 12*3600 + 29*60 + 59,
+		},
+		{
+			// A failure backoff can land the device well before a slot; it
+			// still sleeps until that slot.
+			name:      "outside the tolerance the slot is kept",
+			s:         twice,
+			now:       time.Date(2026, 12, 13, 18, 45, 0, 0, la),
+			wantNext:  time.Date(2026, 12, 13, 19, 15, 0, 0, la),
+			wantSleep: 30 * 60,
+		},
+		{
+			// 12:00 and 12:20 are 20 min apart, so the tolerance shrinks to
+			// 10 min: 11:55 serves 12:00, 11:49 does not.
+			name:      "tolerance capped by close slots, inside",
+			s:         Schedule{TZ: "America/Los_Angeles", WakeTimes: []string{"12:20", "07:15", "12:00"}},
+			now:       time.Date(2026, 11, 3, 11, 55, 0, 0, la),
+			wantNext:  time.Date(2026, 11, 3, 12, 20, 0, 0, la),
+			wantSleep: 25 * 60,
+		},
+		{
+			name:      "tolerance capped by close slots, outside",
+			s:         Schedule{TZ: "America/Los_Angeles", WakeTimes: []string{"12:20", "07:15", "12:00"}},
+			now:       time.Date(2026, 11, 3, 11, 49, 0, 0, la),
+			wantNext:  time.Date(2026, 11, 3, 12, 0, 0, 0, la),
+			wantSleep: 11 * 60,
+		},
+		{
+			name:      "tolerance capped across midnight",
+			s:         Schedule{TZ: "America/Los_Angeles", WakeTimes: []string{"23:50", "00:10"}},
+			now:       time.Date(2026, 11, 3, 23, 39, 0, 0, la),
+			wantNext:  time.Date(2026, 11, 3, 23, 50, 0, 0, la),
+			wantSleep: 11 * 60,
+		},
+		{
+			// Slots a minute apart leave a 30 s tolerance, so a wake 40 s
+			// before 07:16 keeps it and the clamp bites.
+			name:      "clamped to the minimum",
+			s:         Schedule{TZ: "America/Los_Angeles", WakeTimes: []string{"07:15", "07:16"}},
+			now:       time.Date(2026, 11, 3, 7, 15, 20, 0, la),
+			wantNext:  time.Date(2026, 11, 3, 7, 16, 20, 0, la),
 			wantSleep: MinSleepSeconds,
 		},
 		{
