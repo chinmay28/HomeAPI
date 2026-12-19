@@ -190,8 +190,12 @@ building each candidate with `time.Date` in the loaded location, so DST transiti
 construction (a 07:15 → 19:15 schedule sleeps 11 h across spring-forward and 13 h across fall-back).
 Fractional seconds round up. Then clamp to `[60, 86400]`; when the clamp bites, `X-Minion-Next-Wake`
 moves with it so the two headers always agree. If `schedule.wake_times` is empty, sleep 43200.
-No jitter is added: the device's RC clock already drifts a few percent over 12 h, and the server
-re-anchors it every wake.
+**Early wakes.** A wake time less than 30 min ahead of now counts as the slot this wake is serving
+and is skipped: the C6's RC slow clock runs fast (≈0.7 % measured, ≈5 min over a 12 h sleep), so
+the 19:15 wake arrives at ≈19:10, and without this it would sleep five more minutes and wake a second
+time — two panel refreshes and the wake counter advancing by 2 per slot. The 30 min is capped at
+half the shortest gap between two `wake_times` (on the 24 h clock), so close slots are never skipped.
+No jitter is added: the device's RC clock drifts, and the server re-anchors it every wake.
 
 ---
 

@@ -12,6 +12,17 @@ manual run) whose version has no section fails. A heading must name the tag
 exactly. Work not yet released goes under `## Unreleased`, which never matches a
 version; rename it to the version when cutting the release.
 
+## Unreleased
+
+### Minion 3 display
+
+- **One wake per slot.** The device's clock runs fast and woke a few minutes
+  before each scheduled time; the server then scheduled that same time again,
+  so the display woke twice, refreshed twice, and its wake counter went up by 2
+  per slot. A wake up to 30 min early (less with closely spaced wake times) now
+  counts as that slot, and the next sleep runs to the following one
+  (docs/MINION3_DISPLAY.md §3.3).
+
 ## v2026.12.31
 
 ### Android app
